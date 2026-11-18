@@ -277,6 +277,25 @@ Visa applications for international students, linked to school applications. Mig
 - **Letters (366):** legal writes each letter as a template in the Hub (Visas → Letter templates); every save is a new version, used only once published, and a published version never changes. The Hub fills in the student's details from `src/lib/visas/letters.ts`; nobody edits the wording of a single letter. The student checks the details before legal signs. Legal signs and stamps by hand and uploads the scan: no digital signatures. An issued letter keeps `{{passport_number}}` as a token; the PDF route fills it in for legal and the student only (`visa_letter_passport`), never school leaders. `visa_text_has_passport` refuses the number (any case, spaces ignored) in a letter's text, its inputs, the student's "something's wrong" note and legal's withdraw note, because leaders can read those notes. A correction is a re-issue, which replaces the old letter.
 - **The repo is public:** no real student data, letters or names in code, seeds, tests or fixtures. Document types and letter wording are draft until legal confirms them, and legal edits them in the Hub, not in migrations.
 
+## Legal → Documents — standing rules
+
+FFSA's legal and compliance papers plus the legal officer's own papers, with
+expiry tracking, applications and reminders. Plan: `docs/legal-documents.md`.
+Migrations 370–372 (drafts: do not apply until Jack says so).
+
+- **The wall is a named list, not a role.** Only people on `legal_access` get in.
+  Never add `is_admin()`, `has_permission()` or a role to a `legal_*` policy, and
+  never read `legal_*` tables with `createAdminClient()` for a page — the legal
+  officer is a super admin, so a role rule would open her papers to every admin.
+- **The reviewer rows (Gideon, Jack) are temporary.** Remove them before go-live.
+- **Files** go in the private `legal-documents` bucket at `<folder id>/<file id>.<ext>`
+  (CHECK in 370). Read the `legal_files` row as the user first, then sign the URL.
+- **What is read from a scan is a suggestion** (`extracted_fields`, each with
+  `confirmed`). Nothing is copied onto a document until a person confirms it.
+- **The event log stores column names, never values**, so it can't become a second
+  copy of reference numbers.
+- **No Google Calendar** for now. Reminders are email and the dashboard.
+
 ---
 
 # FFSA Hub — redesign context
