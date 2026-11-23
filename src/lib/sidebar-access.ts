@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { StaffSignals } from "@/components/shell-nav";
 import { grantCounts } from "@/lib/auth/grant-scope";
 import { getAccessibleSchoolsProgramIds } from "@/lib/auth/schools-program-access";
+import { isOperationsMember } from "@/lib/operations/access";
 
 const MEMBERSHIP_ROLES = new Set(["student", "community_member", "self_service"]);
 
@@ -161,7 +162,7 @@ const loadSidebarAccess = cache(async (
           .map((row) => row.role_id)
           .filter((id): id is string => typeof id === "string")
       );
-      const [permRows, roleBundles, staffSeat, schoolsAccess] = await Promise.all([
+      const [permRows, roleBundles, staffSeat, schoolsAccess, opsMember] = await Promise.all([
         readOrThrow<
           Array<{
             scope_type?: string | null;
@@ -202,6 +203,9 @@ const loadSidebarAccess = cache(async (
           .catch(() => [] as { id: string }[]),
         // Program-scoped schools grants light Training without opening every module.
         getAccessibleSchoolsProgramIds(supabase, userId, known?.active === true ? { active: true } : undefined),
+        // Operations is a department: its members see the Operations module
+        // without a grant. Best-effort — a failed read just leaves it out.
+        isOperationsMember(supabase, userId).catch(() => false),
       ]);
 
       for (const row of permRows ?? []) {
@@ -237,6 +241,8 @@ const loadSidebarAccess = cache(async (
       // Forms has no permission module of its own: an unscoped comms_admin
       // manages Hub forms (canManageHubForms), so the role lights it.
       if (result.userRoles.includes("comms_admin")) result.permittedModules.add("forms");
+
+      if (opsMember) result.permittedModules.add("operations");
 
       if (schoolsAccess === "all" || schoolsAccess.length > 0) result.permittedModules.add("schools");
       if (staffSeat.length > 0) result.permittedModules.add("schools");
