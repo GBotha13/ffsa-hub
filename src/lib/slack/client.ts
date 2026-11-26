@@ -46,6 +46,8 @@ const FORM_ENCODED_METHODS = new Set([
   "users.info",
   "users.list",
   "conversations.history",
+  "files.getUploadURLExternal",
+  "files.completeUploadExternal",
 ]);
 
 async function callSlack<T = Record<string, unknown>>(
@@ -187,6 +189,39 @@ export async function readResponseBody(res: Response, maxBytes?: number): Promis
     chunks.push(value);
   }
   return Buffer.concat(chunks, total);
+}
+
+// ────────────────────────────────────────────────────────────
+// File upload (files.getUploadURLExternal → POST the bytes →
+// files.completeUploadExternal). Shares the file into a channel,
+// optionally inside a thread. Needs the files:write scope.
+// ────────────────────────────────────────────────────────────
+
+export async function uploadFile(args: {
+  channel: string;
+  thread_ts?: string;
+  filename: string;
+  data: Buffer;
+  title?: string;
+  bot?: SlackBotId;
+}): Promise<SlackResponse> {
+  const ticket = await callSlack<{ upload_url?: string; file_id?: string }>(
+    "files.getUploadURLExternal",
+    { filename: args.filename, length: args.data.length },
+    args.bot
+  );
+  if (!ticket.ok || !ticket.upload_url || !ticket.file_id) return ticket;
+  const put = await fetch(ticket.upload_url, { method: "POST", body: new Uint8Array(args.data) });
+  if (!put.ok) return { ok: false, error: `upload HTTP ${put.status}` };
+  return callSlack(
+    "files.completeUploadExternal",
+    {
+      files: JSON.stringify([{ id: ticket.file_id, title: args.title ?? args.filename }]),
+      channel_id: args.channel,
+      thread_ts: args.thread_ts,
+    },
+    args.bot
+  );
 }
 
 // ────────────────────────────────────────────────────────────
