@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 401: Operations RLS
+-- FFSA Hub — Migration 416: Operations RLS
 -- ============================================================
 -- The operations team (is_ops_team(): the Operations department's
 -- members, operations.team helpers, admins) sees and changes
@@ -7,7 +7,7 @@
 -- adds to its log, even without the team key. Slack intake, the morning
 -- message and reminders run with the service role.
 --
--- ROLLBACK: DROP POLICY … on each table below (or drop the tables, 400).
+-- ROLLBACK: DROP POLICY … on each table below (or drop the tables, 415).
 -- ============================================================
 
 ALTER TABLE public.ops_settings      ENABLE ROW LEVEL SECURITY;
@@ -51,11 +51,12 @@ CREATE POLICY ops_items_delete ON public.ops_items
   FOR DELETE TO authenticated USING (public.is_admin());
 
 -- An owner without the team key may move status and add notes, but not
--- hand the item on, change its date, or rewrite what was asked.
+-- hand the item on, change its date, rewrite what was asked, or change
+-- where it came from, who asked, or which Slack post it belongs to.
 CREATE OR REPLACE FUNCTION public.ops_items_owner_guard()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR public.is_ops_team() THEN
@@ -66,7 +67,14 @@ BEGIN
      OR NEW.area IS DISTINCT FROM OLD.area
      OR NEW.title IS DISTINCT FROM OLD.title
      OR NEW.details IS DISTINCT FROM OLD.details
-     OR NEW.location IS DISTINCT FROM OLD.location THEN
+     OR NEW.location IS DISTINCT FROM OLD.location
+     OR NEW.source IS DISTINCT FROM OLD.source
+     OR NEW.requested_by_name IS DISTINCT FROM OLD.requested_by_name
+     OR NEW.requested_by_slack_id IS DISTINCT FROM OLD.requested_by_slack_id
+     OR NEW.requested_by_user_id IS DISTINCT FROM OLD.requested_by_user_id
+     OR NEW.slack_channel IS DISTINCT FROM OLD.slack_channel
+     OR NEW.slack_ts IS DISTINCT FROM OLD.slack_ts
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
     RAISE EXCEPTION 'Only the operations team can change this';
   END IF;
   RETURN NEW;
@@ -91,3 +99,8 @@ CREATE POLICY ops_item_updates_insert ON public.ops_item_updates
     author_user_id = auth.uid()
     AND EXISTS (SELECT 1 FROM public.ops_items i WHERE i.id = item_id
                 AND (public.is_ops_team() OR i.owner_user_id = auth.uid())));
+
+-- ── Grants (RLS above decides which rows) ───────────────────
+GRANT SELECT, UPDATE ON public.ops_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ops_items TO authenticated;
+GRANT SELECT, INSERT ON public.ops_item_updates TO authenticated;

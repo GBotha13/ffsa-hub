@@ -11,17 +11,6 @@ import { AddItemForm, ImportButton } from "./ops-forms";
 
 export const dynamic = "force-dynamic";
 
-// What each area will hold once it's built (docs/operations-plan.md).
-const COMING: Record<string, string> = {
-  transport: "Vehicle inspections, what was found on each vehicle, damage, and what's out of action — read from Fleet.",
-  buildings: "Repairs and renovation projects, and who is using which space when.",
-  hospitality: "Rooms, who is in them, arrival and departure days, and room inspections.",
-  teams: "Every team visiting the base: dates, travel, size, purpose and needs.",
-  events: "The operations side of each event: setup, rooms, transport and equipment.",
-  equipment: "What's out, what's damaged and what's due back — from the gear register.",
-  innovations: "Ideas and requests, and what happened to each one and when.",
-};
-
 export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ area?: string }> }) {
   const { area: areaParam } = await searchParams;
   const area = isAreaKey(areaParam) ? areaParam : "maintenance";
@@ -38,7 +27,9 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
   const done = ((doneRows ?? []) as Parameters<typeof toItem>[0][]).map(toItem);
   const unseen = open.filter((i) => i.status === "new");
   const attention = open.filter((i) => needsAttention(i, now));
-  const live = AREAS.find((a) => a.key === area)!.live || open.length > 0;
+  // Only built areas get a tab; an unbuilt one opened by its link (a meeting
+  // task's area) shows its items like any other, with no placeholder page.
+  const tabs = AREAS.filter((a) => a.live || a.key === area);
 
   return (
     <div className="ffsa-screen">
@@ -56,7 +47,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
       {/* Area tabs as links, so each area has its own URL. Scrolls sideways
           on its own at 390px; the page never does. */}
       <nav className="flex overflow-x-auto border-b border-ink px-5 pt-4 md:px-8" aria-label="Areas">
-        {AREAS.map((a) => (
+        {tabs.map((a) => (
           <Link
             key={a.key}
             href={`/operations?area=${a.key}`}
@@ -70,15 +61,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
         ))}
       </nav>
 
-      {!live ? (
-        <div className="px-5 py-12 md:px-8">
-          <div className="mono-label mb-3">Coming next</div>
-          <p className="max-w-xl text-[15px] leading-relaxed text-[color:var(--text-secondary)]">{COMING[area]}</p>
-          <p className="mt-3 max-w-xl text-[13px] text-[color:var(--text-tertiary)]">
-            Tasks for this area can already be added from the meeting page.
-          </p>
-        </div>
-      ) : (
+      {(
         <>
           {unseen.length > 0 && (
             <NeedsYou action={<NeedsYouAction href="#open">Look now</NeedsYouAction>}>

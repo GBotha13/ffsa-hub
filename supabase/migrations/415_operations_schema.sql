@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 400: Operations (step 1–2 of docs/operations-plan.md)
+-- FFSA Hub — Migration 415: Operations (step 1–2 of docs/operations-plan.md)
 -- ============================================================
 -- One shared idea across all eight operations areas: an ITEM — something
 -- that needs someone's attention — with a running log of updates.
@@ -7,13 +7,13 @@
 -- #maintenance-request-submissions; meeting tasks are typed in at the
 -- Wednesday operations meeting.
 --
--- Numbered 400 to leave room for branches in flight (Fleet uses 350s).
--- RLS is in 401. Grants nothing to any role or user.
+-- Numbered 415: 400–414 are taken on main and by open PRs (Jack, 26 Nov).
+-- RLS is in 416. Grants nothing to any role or user.
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.ops_reminder_log, public.ops_digest_log,
 --     public.ops_item_updates, public.ops_items, public.ops_settings;
---   DROP FUNCTION IF EXISTS public.is_ops_team();
+--   DROP FUNCTION IF EXISTS public.is_ops_team(), public.has_unscoped_permission(text);
 --   DELETE FROM public.permissions WHERE key = 'operations.team';
 -- ============================================================
 
@@ -27,6 +27,44 @@ INSERT INTO public.permissions (module, key, display_name, sort_order) VALUES
   ('operations', 'operations.team', 'Operations (helper outside the Operations department): see and update every area', 10)
 ON CONFLICT (key) DO NOTHING;
 
+-- has_permission() counts a grant at any scope, so a key given for one
+-- program would pass here and open every team's private data. Operations
+-- keys only count when given for everything: no scope on the direct grant,
+-- or on the role that bundles it. Active accounts only, as in 313.
+CREATE OR REPLACE FUNCTION public.has_unscoped_permission(required_permission text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.users u
+    WHERE u.id = auth.uid() AND u.is_active IS NOT FALSE
+  )
+  AND (
+    EXISTS (
+      SELECT 1
+      FROM public.user_permissions up
+      JOIN public.permissions p ON p.id = up.permission_id
+      WHERE up.user_id = auth.uid()
+        AND p.key = required_permission
+        AND up.scope_type IS NULL
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.user_roles ur
+      JOIN public.role_permissions rp ON rp.role_id = ur.role_id
+      JOIN public.permissions p ON p.id = rp.permission_id
+      WHERE ur.user_id = auth.uid()
+        AND p.key = required_permission
+        AND ur.scope_type IS NULL
+    )
+  );
+$$;
+REVOKE ALL ON FUNCTION public.has_unscoped_permission(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_unscoped_permission(text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.is_ops_team()
 RETURNS boolean
 LANGUAGE sql
@@ -35,7 +73,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT public.is_admin()
-      OR public.has_permission('operations.team')
+      OR public.has_unscoped_permission('operations.team')
       OR EXISTS (
            SELECT 1
              FROM public.staff_ministry_members mm
@@ -158,7 +196,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ops_reminder_log_once
 CREATE OR REPLACE FUNCTION public.ops_items_touch()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   NEW.updated_at := now();
@@ -179,7 +217,7 @@ CREATE OR REPLACE FUNCTION public.ops_item_updates_bump()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   UPDATE public.ops_items SET last_activity_at = NEW.created_at WHERE id = NEW.item_id;
