@@ -11,8 +11,9 @@
 import "server-only";
 import { settleStoreOrder, listEntitlementsFor, listCodesForItems } from "@/services/store";
 import { appUrl } from "./flags";
+import { emailPdfPath } from "./signing";
 import { planSettlement } from "./settle";
-import { giftEmail, mediaNoticeEmail, mediaNotifyAddresses, orderConfirmationEmail, sendStoreEmail, type StoreEmailSender } from "./emails";
+import { giftEmail, mediaNoticeEmail, mediaNotifyAddresses, orderConfirmationEmail, sendStoreEmail, type EmailPdfLink, type StoreEmailSender } from "./emails";
 import type { StoreCode, StoreEntitlement, StoreOrderItem } from "./types";
 
 type Client = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -52,7 +53,12 @@ export async function settleAndNotify(
   const base = appUrl();
 
   try {
-    const confirmation = orderConfirmationEmail(order, items, { library: `${base}/store/library`, orders: `${base}/store/orders` });
+    const { data: ents } = await listEntitlementsFor(admin, { userId: order.buyer_user_id, email: order.buyer_email });
+    const confirmation = orderConfirmationEmail(order, items, {
+      library: `${base}/store/library`,
+      orders: `${base}/store/orders`,
+      pdfs: pdfLinksForOrder(items, (ents ?? []) as StoreEntitlement[], order.buyer_email, base),
+    });
     await send({ to: order.buyer_email, ...confirmation, category: "store_order_confirmation", sourceId: order.id });
 
     const giftItems = items.filter((i) => i.purpose === "gift");
@@ -81,4 +87,26 @@ export async function settleAndNotify(
     console.error("[store/settle] email step failed for", order.id, e instanceof Error ? e.message : e);
   }
   return "settled";
+}
+
+/** Print + Digital items the buyer kept (not gifts). One link per product. */
+export function pdfLinksForOrder(
+  items: StoreOrderItem[],
+  entitlements: StoreEntitlement[],
+  email: string,
+  base: string
+): EmailPdfLink[] {
+  const selfIds = new Set(items.filter((i) => i.purpose === "self").map((i) => i.id));
+  const seen = new Set<string>();
+  const links: EmailPdfLink[] = [];
+  for (const item of items) {
+    if (item.purpose !== "self" || seen.has(item.product_id)) continue;
+    const entitled = entitlements.some(
+      (e) => e.includes_pdf && !e.revoked_at && e.email === email.toLowerCase() && e.product_id === item.product_id && e.order_item_id != null && selfIds.has(e.order_item_id)
+    );
+    if (!entitled) continue;
+    seen.add(item.product_id);
+    links.push({ title: item.title, url: `${base}${emailPdfPath({ productId: item.product_id, email })}` });
+  }
+  return links;
 }

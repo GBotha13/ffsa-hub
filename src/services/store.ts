@@ -246,7 +246,7 @@ export async function listBuyerOrders(supabase: Client, who: { userId: string; e
 export async function listPaidOrdersByEmail(supabase: Client, email: string) {
   return supabase
     .from("store_orders")
-    .select("id, reference, paid_at, total_cents, store_order_items(title, variant_label, quantity, purpose)")
+    .select("id, reference, paid_at, total_cents, store_order_items(product_id, title, variant_label, quantity, purpose)")
     .eq("buyer_email", email.toLowerCase())
     .eq("status", "paid")
     .order("paid_at", { ascending: false });

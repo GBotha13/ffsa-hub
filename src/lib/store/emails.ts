@@ -56,7 +56,18 @@ function itemLine(i: Pick<StoreOrderItem, "title" | "variant_label" | "quantity"
   return i.quantity > 1 ? `${what} × ${i.quantity}` : what;
 }
 
-export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[], links: { library: string; orders: string }) {
+export type EmailPdfLink = { title: string; url: string };
+
+function pdfButtons(pdfs: EmailPdfLink[] | undefined): string {
+  if (!pdfs?.length) return "";
+  const many = pdfs.length > 1;
+  return [
+    ...pdfs.map((p) => feButton(p.url, many ? `Download your PDF — ${p.title}` : "Download your PDF")),
+    feParagraph("This download link lasts 7 days and doesn't need you to sign in. It counts as one of your 3 PDF downloads."),
+  ].join("");
+}
+
+export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[], links: { library: string; orders: string; pdfs?: EmailPdfLink[] }) {
   const readable = items.some((i) => i.purpose === "self");
   const packs = items.some((i) => i.purpose === "code_pack");
   const body = [
@@ -71,6 +82,7 @@ export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[
     ),
     feList(items.map(itemLine)),
     readable ? feButton(links.library, "Open My Library") : "",
+    pdfButtons(links.pdfs),
     packs ? feParagraph(`Your pack codes are on <a href="${feEsc(links.orders)}">your orders page</a>. Hand one to each reader.`) : "",
     order.fulfilment_method === "collect" ? feNotice("Collect at base", "We'll email you when your order is ready to collect. Collect it from reception at the base.") : "",
     order.fulfilment_method === "delivery" ? feNotice("Delivery", "We'll email you when it's on its way.") : "",
@@ -144,11 +156,12 @@ export function mediaNoticeEmail(order: StoreOrder, items: StoreOrderItem[], adm
   return { subject: `Store: order ${order.reference} paid`, html: doc("A Store order was paid", body) };
 }
 
-export function purchasesEmail(orders: Array<{ reference: string; items: string[] }>, signInUrl: string) {
+export function purchasesEmail(orders: Array<{ reference: string; items: string[] }>, signInUrl: string, pdfs?: EmailPdfLink[]) {
   const body = [
     feEyebrow("Your purchases"),
     feHeading("Everything you've bought"),
     ...orders.map((o) => feEyebrow(`Order ${o.reference}`) + feList(o.items)),
+    pdfButtons(pdfs),
     feButton(signInUrl, "Open My Library"),
     feParagraph("This link signs you in and works once. It expires in an hour."),
   ].join("");
