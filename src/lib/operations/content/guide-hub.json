@@ -87,7 +87,7 @@
             "p": "Operations → Slack settings holds the channels, the rules shown on the form, the crew's hours and the out-of-hours message, and who can change statuses. Change them there; no code change is needed."
           },
           {
-            "p": "Post the request button from the same page, then pin it in Slack. Send the follow-up now sends the 07:00 message straight away."
+            "p": "An admin posts the request button from the same page, then pins it in Slack. Send the follow-up now sends the 07:00 message straight away."
           }
         ]
       }
@@ -121,8 +121,8 @@
           },
           {
             "ul": [
-              "The Visiting teams lead (a role given on the Hub) sees every team, adds teams and hands a team from one host to another.",
-              "A host sees and works only their own teams.",
+              "The Visiting teams lead (a role given on the Hub for all of Operations, not for one school) sees every team, adds teams and hands a team from one host to another.",
+              "A host sees and works only their own teams, even if they aren't on the Operations team.",
               "Team members, dietary needs and medical details are seen only by that team's host and the lead."
             ]
           }
@@ -157,6 +157,16 @@
     ]
   },
   "changes": [
+    [
+      "2026-11-27",
+      "teams",
+      "A host can open their own team's page without being on the Operations team. The lead role only counts when it's given for all of Operations."
+    ],
+    [
+      "2026-11-27",
+      "maintenance",
+      "Only admins post the request button. Someone a request was handed to can move its status and add notes, but not change who asked, how urgent it was or where it came from."
+    ],
     [
       "2026-11-26",
       "maintenance",

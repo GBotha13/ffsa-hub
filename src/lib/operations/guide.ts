@@ -1,4 +1,4 @@
-// Operations — the guide (migration 404, docs/operations-plan.md).
+// Operations — the guide (migration 418, docs/operations-plan.md).
 //
 // Two parts per area:
 //   How we do it        pages the area's lead writes in the Hub (plain text,

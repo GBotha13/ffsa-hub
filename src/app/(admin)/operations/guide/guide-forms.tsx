@@ -87,7 +87,7 @@ export function PageEditor({ area, page }: { area: AreaKey; page?: { id: string;
         <label className={label} htmlFor="guide-body">Text</label>
         <textarea
           id="guide-body"
-          className={`${field} min-h-[50vh] font-mono text-[13px] leading-relaxed`}
+          className={`${field} min-h-[50vh] text-[14px] leading-relaxed`}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />

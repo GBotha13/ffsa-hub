@@ -10,7 +10,7 @@ import { LinkForm, LinkRow, PageEditor } from "./guide-forms";
 
 export const dynamic = "force-dynamic";
 
-// Operations → Guide (docs/operations-plan.md, migration 404). One guide per
+// Operations → Guide (docs/operations-plan.md, migration 418). One guide per
 // area: How we do it (the lead writes it here), Resources, and How the Hub
 // does it (kept with the code). Everyone in Operations reads it.
 
@@ -188,7 +188,7 @@ export default async function OperationsGuidePage({ searchParams }: { searchPara
                 <ul className="divide-y divide-rule">
                   {changes.map(([date, , text], i) => (
                     <li key={i} className="grid gap-0.5 px-5 py-3 text-[14px] md:grid-cols-[120px_1fr] md:gap-4 md:px-8">
-                      <span className="font-mono text-[12px] text-[color:var(--text-tertiary)]">{date}</span>
+                      <span className="text-[13px] tabular-nums text-[color:var(--text-tertiary)]">{date}</span>
                       <span>{text}</span>
                     </li>
                   ))}

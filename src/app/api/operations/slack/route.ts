@@ -26,6 +26,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, ...res });
     }
     if (body.action === "button") {
+      // Setting up the channel button is part of Slack settings: admins only.
+      const { data: isAdmin } = await supabase.rpc("is_admin");
+      if (isAdmin !== true) return NextResponse.json({ error: "Admins only" }, { status: 403 });
       const res = await postRequestButton(admin);
       if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
       return NextResponse.json({ success: true });

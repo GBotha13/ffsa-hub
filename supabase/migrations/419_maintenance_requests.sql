@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 405: Maintenance requests from the Hub
+-- FFSA Hub — Migration 419: Maintenance requests from the Hub
 -- ============================================================
 -- Gideon, 26 Nov 2026 (docs/operations-plan.md, "Maintenance").
 -- The Slack Workflow form is replaced by a form the Hub owns, opened from
@@ -20,7 +20,8 @@
 -- 'new' (or 'seen'), In progress is 'in_progress' (or 'more_time'),
 -- Finished is 'done'. Finished requests stay, for the monthly report.
 --
--- Needs 400. Nothing here is granted to anyone; RLS on both tables is 401's.
+-- Needs 415 and 416. Nothing here is granted to anyone; RLS on both tables
+-- is 416's. Section 4 widens 416's owner guard to the new columns.
 --
 -- ROLLBACK:
 --   ALTER TABLE public.ops_items DROP COLUMN IF EXISTS urgency,
@@ -30,7 +31,8 @@
 --     DROP COLUMN IF EXISTS maintenance_followup_channel, DROP COLUMN IF EXISTS maintenance_status_user_ids,
 --     DROP COLUMN IF EXISTS maintenance_rules, DROP COLUMN IF EXISTS maintenance_hours_notice,
 --     DROP COLUMN IF EXISTS maintenance_hours;
---   (and put the ops_digest_log kind check back to morning/weekly/recap)
+--   (and put the ops_digest_log kind check back to morning/weekly/recap,
+--   and ops_items_owner_guard() back to 416's body)
 -- ============================================================
 
 -- ── 1. A request's extra answers ────────────────────────────
@@ -88,3 +90,38 @@ UPDATE public.ops_settings
 ALTER TABLE public.ops_digest_log DROP CONSTRAINT IF EXISTS ops_digest_log_kind_check;
 ALTER TABLE public.ops_digest_log ADD CONSTRAINT ops_digest_log_kind_check
   CHECK (kind IN ('morning', 'weekly', 'recap', 'followup'));
+
+-- ── 4. The owner guard covers the new answers too ───────────
+-- Someone a request was handed to (not on the team) moves its status and
+-- adds notes; they don't change how urgent it was, its photos or when it
+-- came in. Same as 416's guard plus the three columns above.
+CREATE OR REPLACE FUNCTION public.ops_items_owner_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR public.is_ops_team() THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id
+     OR NEW.due_on IS DISTINCT FROM OLD.due_on
+     OR NEW.area IS DISTINCT FROM OLD.area
+     OR NEW.title IS DISTINCT FROM OLD.title
+     OR NEW.details IS DISTINCT FROM OLD.details
+     OR NEW.location IS DISTINCT FROM OLD.location
+     OR NEW.source IS DISTINCT FROM OLD.source
+     OR NEW.requested_by_name IS DISTINCT FROM OLD.requested_by_name
+     OR NEW.requested_by_slack_id IS DISTINCT FROM OLD.requested_by_slack_id
+     OR NEW.requested_by_user_id IS DISTINCT FROM OLD.requested_by_user_id
+     OR NEW.slack_channel IS DISTINCT FROM OLD.slack_channel
+     OR NEW.slack_ts IS DISTINCT FROM OLD.slack_ts
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by
+     OR NEW.urgency IS DISTINCT FROM OLD.urgency
+     OR NEW.photo_count IS DISTINCT FROM OLD.photo_count
+     OR NEW.out_of_hours IS DISTINCT FROM OLD.out_of_hours THEN
+    RAISE EXCEPTION 'Only the operations team can change this';
+  END IF;
+  RETURN NEW;
+END;
+$$;

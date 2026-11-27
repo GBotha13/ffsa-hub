@@ -1,4 +1,4 @@
-// Operations → the guide: data access (migration 404).
+// Operations → the guide: data access (migration 418).
 // RLS decides: everyone in Operations reads; only the area's lead writes.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

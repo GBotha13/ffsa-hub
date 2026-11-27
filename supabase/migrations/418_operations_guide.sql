@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 404: Operations → the guide (bit 0)
+-- FFSA Hub — Migration 418: Operations → the guide (bit 0)
 -- ============================================================
 -- docs/operations-plan.md, "Every area has a guide and a handover".
 -- Each Operations area has a guide in two parts:
@@ -16,10 +16,11 @@
 -- move from person to person. Admins pass.
 --   maintenance → operations.maintenance.lead     (new)
 --   hospitality → operations.hospitality.lead     (new)
---   teams       → operations.visiting_teams.lead  (migration 402)
+--   teams       → operations.visiting_teams.lead  (migration 417)
 --   any other   → operations.<area>.lead          (added with its area)
 --
--- Needs 400 (is_ops_team). Run after 402.
+-- Needs 415 (is_ops_team, has_unscoped_permission). Run after 417.
+-- Lead keys only count when given for everything (unscoped).
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.ops_guide_page_versions, public.ops_guide_pages,
@@ -45,7 +46,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT public.is_admin() OR public.has_permission(
+  SELECT public.is_admin() OR public.has_unscoped_permission(
     CASE area WHEN 'teams' THEN 'operations.visiting_teams.lead'
               ELSE 'operations.' || area || '.lead' END);
 $$;
@@ -98,7 +99,7 @@ CREATE INDEX IF NOT EXISTS ops_guide_links_area_idx ON public.ops_guide_links (a
 CREATE OR REPLACE FUNCTION public.ops_guide_touch()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   NEW.updated_at := now();
@@ -121,7 +122,7 @@ CREATE OR REPLACE FUNCTION public.ops_guide_pages_version()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' OR OLD.title IS DISTINCT FROM NEW.title OR OLD.body IS DISTINCT FROM NEW.body THEN

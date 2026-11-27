@@ -144,11 +144,23 @@ export function postMessage(args: {
 // content type is checked rather than trusting the status.
 // ────────────────────────────────────────────────────────────
 
+/** Only Slack's own file host gets the bot token: a url_private from an
+ *  event payload must never send it anywhere else. */
+export function isSlackFileUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "files.slack.com" && !u.username && !u.password && !u.port;
+  } catch {
+    return false;
+  }
+}
+
 export async function downloadFile(
   url: string,
   bot: SlackBotId = "hub",
   opts?: { maxBytes?: number }
 ): Promise<Buffer> {
+  if (!isSlackFileUrl(url)) throw new Error("Not a Slack file address");
   const token = botToken(bot);
   if (!token) throw new Error(`Slack bot token for "${bot}" not configured`);
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });

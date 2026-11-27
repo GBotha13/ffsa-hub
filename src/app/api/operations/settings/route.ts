@@ -27,7 +27,7 @@ export async function PATCH(request: Request) {
   }
   if (bad(intake) || bad(ops)) return NextResponse.json({ error: "A channel id looks like C0123ABCD" }, { status: 400 });
 
-  // Maintenance requests (migration 405)
+  // Maintenance requests (migration 419)
   const m = body.maintenance ?? {};
   const buttonChannel = clean(m.button_channel);
   const followupChannel = clean(m.followup_channel);

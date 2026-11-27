@@ -56,7 +56,7 @@ Plan:
 - **The person who asked hears back** when it's marked done or needs more time. (In `#maintenance-requests` people are already asking "any update on my water pressure?" — this answers them without anyone having to.)
 - Repeat locations show up: "A6 — 3 requests this month" (hot water, toilet, power) so it can become a Buildings project instead of three patch-ups.
 
-### Changed 26 Nov 2026 (Gideon): the Hub owns the form (migration 405)
+### Changed 26 Nov 2026 (Gideon): the Hub owns the form (migration 419)
 
 The Slack Workflow is replaced. Slack stays the front door; the Hub owns the button, the form and every reply.
 
@@ -69,7 +69,7 @@ The Slack Workflow is replaced. Slack stays the front door; the Hub owns the but
 - **Monthly report** in the Hub only (Operations → Maintenance → Monthly report), for the operations meeting.
 - Rules, the crew's hours, the message and who can set statuses are all in Operations → Slack settings. The rules start from Mache's base orientation document.
 
-Go-live: apply 405; give the Hub bot `files:read` and `files:write`; add it to `#maintenance-followup`; set the channels and people in settings; post and pin the button; then unpublish the old Slack workflow.
+Go-live: apply 415–419 in order; give the Hub bot `files:read` and `files:write`; add it to `#maintenance-followup`; set the channels and people in settings; post and pin the button; then unpublish the old Slack workflow.
 
 ## Transportation and equipment
 
@@ -147,7 +147,7 @@ People move between roles. The know-how of an area must not live only in someone
 
 Like everything here, it's not for checking up on anyone: only the person and their lead see their onboarding.
 
-**Where it lives (built 25 Nov 2026, migration 404).** Operations → any area → **Guide** (`/operations/guide?area=…`). *How we do it* is pages the area's lead writes in the Hub (plain text: `##` heading, `-` list, `1.` numbered, links pasted as they are), each save kept as an earlier version, plus *Resources* (a link per form, template or doc, with when and why it's used). *How the Hub does it* is `src/lib/operations/content/guide-hub.json`: **every change to an Operations area updates it and adds a dated line to its What's new**, the same rule as the Fleet Guide. Lead roles so far: `operations.maintenance.lead`, `operations.hospitality.lead`, `operations.visiting_teams.lead`; others are added with their area. Onboarding and handover come next, on top of the guide.
+**Where it lives (built 25 Nov 2026, migration 418).** Operations → any area → **Guide** (`/operations/guide?area=…`). *How we do it* is pages the area's lead writes in the Hub (plain text: `##` heading, `-` list, `1.` numbered, links pasted as they are), each save kept as an earlier version, plus *Resources* (a link per form, template or doc, with when and why it's used). *How the Hub does it* is `src/lib/operations/content/guide-hub.json`: **every change to an Operations area updates it and adds a dated line to its What's new**, the same rule as the Fleet Guide. Lead roles so far: `operations.maintenance.lead`, `operations.hospitality.lead`, `operations.visiting_teams.lead`; others are added with their area. Onboarding and handover come next, on top of the guide.
 
 **Each area has a lead role.** Who leads an area is a role given on the Hub, not a name written into the code: the lead edits the guide, approves anything the Hub sends on the area's behalf, and runs handovers. When someone steps out and someone else steps in, the role moves and the area follows it. (First: *Visiting teams lead*, Mache and Michelle.)
 
