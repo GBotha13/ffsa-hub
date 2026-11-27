@@ -79,8 +79,14 @@ export async function settleAndNotify(
     }
 
     const short = result.stockShort.length ? "Some sizes ran out between checkout and payment. Check stock before packing." : undefined;
-    for (const to of mediaNotifyAddresses()) {
-      const notice = mediaNoticeEmail(order, items, `${base}/store/admin/orders/${order.id}`, short);
+    const notify = mediaNotifyAddresses();
+    let couponCode: string | null = null;
+    if (notify.length && order.coupon_id) {
+      const { data: coupon } = await admin.from("store_coupons").select("code").eq("id", order.coupon_id).maybeSingle();
+      couponCode = (coupon?.code as string | undefined) ?? null;
+    }
+    for (const to of notify) {
+      const notice = mediaNoticeEmail(order, items, `${base}/store/admin/orders/${order.id}`, short, { couponCode });
       await send({ to, ...notice, category: "store_media_notice", sourceId: order.id });
     }
   } catch (e) {
