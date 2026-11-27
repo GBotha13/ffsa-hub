@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendTransactional } from "@/lib/email/send-transactional";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { previewWritesDisabled } from "@/lib/preview-writes";
 import { loadReminder } from "@/lib/legal/reminder-data";
 import { reminderEmail, shouldSend } from "@/lib/legal/reminders";
@@ -42,10 +43,8 @@ async function owners(admin: Client, today: string): Promise<string[]> {
 }
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Fails closed: with no CRON_SECRET set, every call is refused.
+  if (!cronAuthorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const today = todayInSA();
   const admin: Client = createAdminClient();
