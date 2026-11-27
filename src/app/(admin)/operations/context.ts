@@ -19,7 +19,13 @@ export async function opsContext(options: { teamOnly: boolean }) {
     (Array.isArray(r.roles) ? r.roles : [r.roles]).some((x) => x?.name === "admin" || x?.name === "super_admin")
   );
 
-  // Names and ids only leave the server — never the admin rows themselves.
-  const people = isTeam ? (await listOpsTeam(createAdminClient())).map(({ id, name }) => ({ id, name })) : [];
+  const people = isTeam ? await opsPeople() : [];
   return { supabase, user, isTeam, isAdmin, people };
+}
+
+/** Who tasks and teams can be given to. Call only after an access check
+ *  (the team, or a Visiting teams lead): it reads with the service role.
+ *  Names and ids only leave the server — never the admin rows themselves. */
+export async function opsPeople() {
+  return (await listOpsTeam(createAdminClient())).map(({ id, name }) => ({ id, name }));
 }

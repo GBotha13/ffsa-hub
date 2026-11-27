@@ -106,13 +106,13 @@ Each is one pull request that works on its own.
 
 ## Built so far
 
-**Bit 1** (branch `operations-visiting-teams`, migration 402, 24 Nov 2026):
+**Bit 1** (branch `operations-visiting-teams`, migration 417, 24 Nov 2026):
 
 - Operations → Visiting teams: the list (on the way and here / ended), KPIs, a yellow band only when checklist steps are past their date.
 - The team page: stage (with "Move to …" once a stage's list is clear), host (lead only), the checklist by stage with tick, note and due date, every detail editable, private details (members, dietary, medical; host and lead only), and the history of every change.
 - The lead is the `operations.visiting_teams.lead` permission (admins pass). Give it to Mache and Michelle on the Hub.
 - The checklist template lives in `src/lib/operations/visiting-teams.ts` for now; the lead editing it on the Hub comes with the guide (bit 0).
-- **Import of Mache's 2026/2027 list:** a one-off script and data file, kept out of the repo (real names, phones, allergies). Seven teams: Confirmed → Confirmed (one already here), In progress → Enquiry, Not coming anymore → Cancelled (one Postponed: they'd like to come in 2028). Stages already passed start ticked, noted "Done before the Hub". Mache is host of each. It runs once migrations 400–402 are applied.
+- **Import of Mache's 2026/2027 list:** a one-off script and data file, kept out of the repo (real names, phones, allergies). Seven teams: Confirmed → Confirmed (one already here), In progress → Enquiry, Not coming anymore → Cancelled (one Postponed: they'd like to come in 2028). Stages already passed start ticked, noted "Done before the Hub". Mache is host of each. It runs once migrations 415–417 are applied.
 
 ## Bit 1 in detail
 

@@ -16,7 +16,7 @@ import {
 } from "@/lib/operations/visiting-teams";
 import { cn } from "@/lib/utils/cn";
 import { getPrivate, getTeam, isVisitingTeamsLead, listChanges, listSteps } from "@/services/visiting-teams";
-import { opsContext } from "../../context";
+import { opsContext, opsPeople } from "../../context";
 import { HostControl, PrivateForm, StageControl, StepRow, TeamDetailsForm } from "../team-forms";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,9 @@ type Change = { id: number; field: string; old_value: string | null; new_value: 
 
 export default async function VisitingTeamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, people } = await opsContext({ teamOnly: true });
+  // Not team-only: a team's host works it here even if they aren't on the
+  // Ops team. RLS returns the team only to its host, the lead and admins.
+  const { supabase } = await opsContext({ teamOnly: false });
 
   const [{ data: team }, lead, { data: stepRows }, { data: priv }, { data: changeRows }] = await Promise.all([
     getTeam(supabase, id),
@@ -36,6 +38,7 @@ export default async function VisitingTeamPage({ params }: { params: Promise<{ i
     listChanges(supabase, id),
   ]);
   if (!team) notFound();
+  const people = lead ? await opsPeople() : [];
 
   const today = sastDate();
   const stage = team.stage as Stage;

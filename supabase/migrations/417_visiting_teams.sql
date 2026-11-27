@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 402: Operations → Visiting teams (bit 1)
+-- FFSA Hub — Migration 417: Operations → Visiting teams (bit 1)
 -- ============================================================
 -- docs/operations-outreach-teams.md. Teams that come to FFSA to be
 -- hosted (not our own outreach teams, which live in Finance → Outreach).
@@ -12,7 +12,9 @@
 -- Who: the Visiting teams LEAD (a permission, given on the Hub — Mache and
 -- Michelle today; it moves when the role moves) sees and changes every
 -- team. A team's HOST sees and works their own team. Admins pass.
--- Needs 400 (is_ops_team) first. Run 400, 401, then this.
+-- The lead key only counts when given for everything (unscoped): a lead
+-- scoped to one program must not see every team's dietary and medical data.
+-- Needs 415 (has_unscoped_permission) first. Run 415, 416, then this.
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.visiting_team_changes, public.visiting_team_steps,
@@ -37,7 +39,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT public.is_admin() OR public.has_permission('operations.visiting_teams.lead');
+  SELECT public.is_admin() OR public.has_unscoped_permission('operations.visiting_teams.lead');
 $$;
 REVOKE ALL ON FUNCTION public.is_visiting_teams_lead() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_visiting_teams_lead() TO authenticated;
@@ -138,7 +140,7 @@ CREATE INDEX IF NOT EXISTS visiting_team_changes_team_idx ON public.visiting_tea
 CREATE OR REPLACE FUNCTION public.visiting_teams_touch()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   NEW.updated_at := now();
@@ -160,7 +162,7 @@ CREATE OR REPLACE FUNCTION public.visiting_teams_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   k text;
@@ -186,7 +188,7 @@ CREATE OR REPLACE FUNCTION public.visiting_team_steps_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF (OLD.done_at IS NULL) IS DISTINCT FROM (NEW.done_at IS NULL) THEN
@@ -211,7 +213,7 @@ CREATE OR REPLACE FUNCTION public.visiting_team_private_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   k text;
@@ -266,7 +268,7 @@ CREATE POLICY visiting_teams_delete ON public.visiting_teams
 CREATE OR REPLACE FUNCTION public.visiting_teams_host_guard()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_visiting_teams_lead()
@@ -311,3 +313,8 @@ DROP POLICY IF EXISTS visiting_team_changes_select ON public.visiting_team_chang
 CREATE POLICY visiting_team_changes_select ON public.visiting_team_changes
   FOR SELECT TO authenticated USING (public.can_see_visiting_team(team_id));
 REVOKE INSERT, UPDATE, DELETE ON public.visiting_team_changes FROM authenticated;
+
+-- ── 8. Grants (RLS above decides which rows) ────────────────
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.visiting_teams, public.visiting_team_private,
+  public.visiting_team_steps TO authenticated;
+GRANT SELECT ON public.visiting_team_changes TO authenticated;

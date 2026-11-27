@@ -13,7 +13,8 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { isVisitingTeamsLead, listOpenSteps, listTeams } from "@/services/visiting-teams";
 import { AreaTabs } from "../area-tabs";
-import { opsContext } from "../context";
+import { redirect } from "next/navigation";
+import { opsContext, opsPeople } from "../context";
 import { AddTeamForm } from "./team-forms";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,9 @@ type TeamRow = {
 const ON_THE_WAY: Stage[] = ["enquiry", "confirmed", "preparing", "here"];
 
 export default async function VisitingTeamsPage() {
-  const { supabase, user, people } = await opsContext({ teamOnly: true });
+  // Hosts who aren't on the Ops team still work their own teams here: RLS
+  // shows them only the teams they host. Anyone else goes back.
+  const { supabase, user, isTeam } = await opsContext({ teamOnly: false });
   const today = sastDate();
 
   const [lead, { data: teamRows }, { data: stepRows }] = await Promise.all([
@@ -45,6 +48,8 @@ export default async function VisitingTeamsPage() {
     listOpenSteps(supabase),
   ]);
   const teams = (teamRows ?? []) as TeamRow[];
+  if (!isTeam && !lead && teams.length === 0) redirect("/dashboard");
+  const people = lead ? await opsPeople() : [];
   const steps = (stepRows ?? []) as (Step & { team_id: string })[];
   const stepsBy = new Map<string, Step[]>();
   for (const s of steps) stepsBy.set(s.team_id, [...(stepsBy.get(s.team_id) ?? []), s]);
@@ -61,9 +66,9 @@ export default async function VisitingTeamsPage() {
       <Masthead
         context="Operations"
         title="Visiting teams"
-        actions={<MastheadAction href="/operations/week">This week</MastheadAction>}
+        actions={isTeam ? <MastheadAction href="/operations/week">This week</MastheadAction> : undefined}
       />
-      <AreaTabs current="teams" />
+      {isTeam && <AreaTabs current="teams" />}
 
       {late.length > 0 && (
         <NeedsYou action={<NeedsYouAction href="#teams">See the teams</NeedsYouAction>}>
