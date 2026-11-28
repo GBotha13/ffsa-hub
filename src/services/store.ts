@@ -50,8 +50,7 @@ export async function getProductsByIds(supabase: Client, ids: string[]) {
  * The store-wide flat delivery fee, in cents, from the single-row
  * store_settings table (id = true, shipping_fee_cents).
  *
- * TODO(store-shipping): migration number pending — Hub Data will write the
- * store_settings migration and report its number. Until it is applied the
+ * Schema: supabase/migrations/425_store_settings.sql. Until 425 is applied the
  * table is missing; callers must handle store_settings_unavailable.
  *
  * Public checkout/quote/shipping reads go through the service-role client
