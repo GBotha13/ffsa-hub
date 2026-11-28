@@ -12,10 +12,11 @@ import { settleAndNotify } from "@/lib/store/fulfil";
 import { formatZar } from "@/lib/store/money";
 import { splitName, storePayfastAllowed } from "@/lib/store/payments";
 import { createStoreStripeSession, storeStripeAllowed, storeStripeClient } from "@/lib/store/stripe";
-import type { PaymentMethod, StoreOrder, StoreProduct, StoreVariant } from "@/lib/store/types";
-import { applyCouponToOrder, cancelPendingOrder, createOrder, deleteOrder, getProductsByIds, listVariants, setStripeSession, undoFreeOrder } from "@/services/store";
+import type { DeliveryAddress, PaymentMethod, StoreOrder, StoreProduct, StoreVariant } from "@/lib/store/types";
+import { applyCouponToOrder, cancelPendingOrder, createOrder, deleteOrder, getProductsByIds, getShippingFeeCents, listVariants, setStripeSession, undoFreeOrder } from "@/services/store";
 import { thanksPath } from "@/lib/store/signing";
-import { bad, NO_STORE, readJson } from "../_shared";
+import { validateDeliveryDetails } from "@/lib/store/shipping";
+import { bad, badField, NO_STORE, readJson } from "../_shared";
 
 // POST /api/store/checkout — public. Prices the cart on the server, creates
 // a pending order, and returns where to pay (PayFast sandbox for SA cards,
@@ -47,14 +48,34 @@ export async function POST(request: Request) {
   ]);
   if (pErr || vErr) return bad("We couldn't load the store. Try again.", 500);
 
+  const admin = storeAdminClient();
+
+  // The flat delivery fee is the server's setting: the client never sends it.
+  // Only read when this order asks for delivery.
+  let deliveryFeeCents: number | null = null;
+  if (input.fulfilment === "delivery") {
+    const { data: fee, error: feeErr } = await getShippingFeeCents(admin);
+    if (feeErr) return NextResponse.json({ error: "We couldn't load the store. Try again.", code: "db_error" }, { status: 500, headers: NO_STORE });
+    deliveryFeeCents = fee;
+  }
+
   const priced = priceCart(
-    { lines: input.lines, fulfilment: input.fulfilment, buyerEmail: input.buyer.email },
+    { lines: input.lines, fulfilment: input.fulfilment, buyerEmail: input.buyer.email, deliveryFeeCents },
     { products: (products ?? []) as StoreProduct[], variants: (variants ?? []) as StoreVariant[] }
   );
-  if (!priced.ok) return bad(priced.error, 409);
+  if (!priced.ok) return priced.code ? badField(priced.error, priced.code, priced.field ?? "fulfilment") : bad(priced.error, 409);
   const cart = priced.cart;
 
-  const admin = storeAdminClient();
+  // Delivery needs a phone and a full SA address; both are stored normalised.
+  // Pickup and digital orders keep the phone as typed and never store an address.
+  let buyerPhone: string | null = input.buyer.phone?.trim() || null;
+  let deliveryAddress: DeliveryAddress | null = null;
+  if (cart.fulfilment === "delivery") {
+    const details = validateDeliveryDetails({ address: input.delivery_address, phone: input.buyer.phone });
+    if (!details.ok) return badField(details.error, details.code, details.field);
+    buyerPhone = details.phone;
+    deliveryAddress = details.address;
+  }
 
   // The code, re-checked here; what it saves is recomputed, never taken from the client.
   let discountCents = 0;
@@ -111,14 +132,14 @@ export async function POST(request: Request) {
       reference: orderReference(),
       buyer_email: input.buyer.email,
       buyer_name: input.buyer.name,
-      buyer_phone: input.buyer.phone ?? null,
+      buyer_phone: buyerPhone,
       buyer_user_id: buyerUserId,
       payment_method: method,
       subtotal_cents: cart.subtotalCents,
       delivery_cents: cart.deliveryCents,
       total_cents: cart.totalCents,
       fulfilment_method: cart.fulfilment,
-      delivery_address: null,
+      delivery_address: deliveryAddress,
     },
     cart.lines.map((l) => ({
       product_id: l.product.id,

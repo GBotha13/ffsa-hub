@@ -46,6 +46,45 @@ export async function getProductsByIds(supabase: Client, ids: string[]) {
   return supabase.from("store_products").select(PRODUCT_COLUMNS).in("id", ids);
 }
 
+/**
+ * The store-wide flat delivery fee, in cents. No settings table exists yet
+ * (a proposal is in docs/store-shipping.md), so the fee is kept in the
+ * existing store_products.delivery_fee_cents column: the setting is the
+ * highest value across every shipping product, and setShippingFeeCents
+ * writes the same value to all of them. Swap this one pair of functions for
+ * a store_settings read/write and nothing else changes.
+ * Needs a client that can see unpublished rows (the service-role client).
+ */
+export async function getShippingSettings(
+  supabase: Client
+): Promise<{ data: { feeCents: number; deliveryProducts: number } | null; error: { message?: string; code?: string } | null }> {
+  const { data, error } = await supabase.from("store_products").select("delivery_fee_cents, allow_delivery, status").eq("ships", true);
+  if (error) return { data: null, error };
+  const rows = (data ?? []) as Array<{ delivery_fee_cents: number | null; allow_delivery: boolean; status: string }>;
+  return {
+    data: {
+      feeCents: rows.length ? Math.max(...rows.map((r) => r.delivery_fee_cents ?? 0)) : 0,
+      deliveryProducts: rows.filter((r) => r.allow_delivery && r.status === "published").length,
+    },
+    error: null,
+  };
+}
+
+export async function getShippingFeeCents(supabase: Client): Promise<{ data: number | null; error: { message?: string; code?: string } | null }> {
+  const { data, error } = await getShippingSettings(supabase);
+  return { data: data ? data.feeCents : null, error };
+}
+
+/** Set the flat fee on every shipping product (see getShippingFeeCents). Returns how many rows it wrote. */
+export async function setShippingFeeCents(supabase: Client, cents: number) {
+  const { data, error } = await supabase
+    .from("store_products")
+    .update({ delivery_fee_cents: cents, updated_at: new Date().toISOString() })
+    .eq("ships", true)
+    .select("id");
+  return { data: error ? null : ((data ?? []) as unknown[]).length, error };
+}
+
 export async function createProduct(supabase: Client, row: ProductRow & { created_by?: string | null }) {
   return supabase.from("store_products").insert(row).select(PRODUCT_COLUMNS).single();
 }

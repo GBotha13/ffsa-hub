@@ -106,6 +106,29 @@ export function accessLaterSection(urls?: { library?: string }): string {
   ].join("");
 }
 
+/** Subtotal / delivery / coupon / total rows, for orders that were delivered or carry a fee. */
+function orderTotals(order: StoreOrder): Array<{ label: string; value: string; strong?: boolean }> {
+  const discount = order.discount_cents ?? 0;
+  return [
+    { label: "Subtotal", value: formatZar(order.subtotal_cents ?? 0) },
+    { label: "Delivery", value: formatZar(order.delivery_cents ?? 0) },
+    ...(discount > 0 ? [{ label: "Coupon discount", value: `− ${formatZar(discount)}` }] : []),
+    { label: "Total", value: formatZar(order.total_cents), strong: true },
+  ];
+}
+
+/** The buyer's "where it's going" notice: address, phone, and what delivery cost. */
+function deliveryNotice(order: StoreOrder): string {
+  const lines = addressLines(order.delivery_address);
+  const fee = order.delivery_cents ?? 0;
+  const parts = [
+    ...lines.map(feEsc),
+    order.buyer_phone ? `Phone: ${feEsc(order.buyer_phone)}` : "",
+    fee > 0 ? `Delivery: ${feEsc(formatZar(fee))}` : "Delivery: free",
+  ].filter(Boolean);
+  return feNotice("Delivery", `We'll email you when it's on its way. We're sending it to:<br>${parts.join("<br>")}`);
+}
+
 export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[], links: { library: string; orders: string; pdfs?: EmailPdfLink[] }) {
   const readable = items.some((i) => i.purpose === "self");
   const packs = items.some((i) => i.purpose === "code_pack");
@@ -123,7 +146,8 @@ export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[
     feList(items.map(itemLine)),
     packs ? feParagraph(`Your pack codes are on <a href="${feEsc(links.orders)}">your orders page</a>. Hand one to each reader.`) : "",
     order.fulfilment_method === "collect" ? feNotice("Collect at base", "We'll email you when your order is ready to collect. Collect it from reception at the base.") : "",
-    order.fulfilment_method === "delivery" ? feNotice("Delivery", "We'll email you when it's on its way.") : "",
+    order.fulfilment_method === "delivery" ? deliveryNotice(order) : "",
+    order.fulfilment_method === "delivery" ? totalsTable(orderTotals(order)) : "",
     readable ? accessLaterSection({ library: links.library }) : "",
   ].join("");
   return { subject: `Your Fire & Fragrance order ${order.reference}`, html: doc("Your order is confirmed", body) };
@@ -136,6 +160,7 @@ export function eftInstructionsEmail(order: StoreOrder, bank: EftDetails, thanks
     feParagraph("Your order is held. Pay the amount below with the reference exactly as shown, and we'll confirm it once it reflects."),
     feCoords([
       { label: "Amount", value: formatZar(order.total_cents) },
+      ...(order.fulfilment_method === "delivery" ? [{ label: "Includes delivery", value: formatZar(order.delivery_cents ?? 0) }] : []),
       { label: "Reference", value: order.reference },
       { label: "Bank", value: bank.bank },
       { label: "Account name", value: bank.accountName },
@@ -230,7 +255,7 @@ function totalsTable(rows: Array<{ label: string; value: string; strong?: boolea
 /** A delivery address as display lines (plain text; escape before use). */
 export function addressLines(a: StoreOrder["delivery_address"]): string[] {
   if (!a) return [];
-  return [a.line1, a.line2, [a.city, a.postal_code].filter(Boolean).join(" "), a.province].map((s) => (s ?? "").trim()).filter(Boolean);
+  return [a.line1, a.line2, a.suburb, [a.city, a.postal_code].filter(Boolean).join(" "), a.province].map((s) => (s ?? "").trim()).filter(Boolean);
 }
 
 /**

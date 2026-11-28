@@ -80,9 +80,12 @@ export type StoreAssetPage = {
 export type DeliveryAddress = {
   line1: string;
   line2?: string;
+  suburb?: string;
   city: string;
   province: string;
   postal_code: string;
+  /** Always "ZA" on orders made after delivery came back; older rows have none. */
+  country?: "ZA";
 };
 
 export type StoreOrder = {

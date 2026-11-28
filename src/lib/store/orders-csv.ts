@@ -70,7 +70,7 @@ export function orderCsvCells(o: ExportRow): string[] {
   const a = o.delivery_address;
   return [
     o.reference, o.created_at, o.status, o.payment_method, o.buyer_name, o.buyer_email, zar(o.total_cents), o.discount_cents ? zar(o.discount_cents) : "", items,
-    o.fulfilment_method, f?.status ?? "", a ? [a.line1, a.line2, a.city, a.province, a.postal_code].filter(Boolean).join(", ") : "",
+    o.fulfilment_method, f?.status ?? "", a ? [a.line1, a.line2, a.suburb, a.city, a.province, a.postal_code].filter(Boolean).join(", ") : "",
     o.buyer_phone ?? "", o.paid_at ?? "", zar(o.subtotal_cents), zar(o.delivery_cents), amounts, codes("gift"), codes("pack"), one(o.coupon)?.code ?? "", f?.tracking ?? "",
   ];
 }
