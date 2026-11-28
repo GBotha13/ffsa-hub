@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PDF_DOWNLOAD_LIMIT } from "../entitlements";
 import {
   STORE_HELP_EMAIL,
+  STORE_LIBRARY_DISPLAY,
   STORE_LIBRARY_PATH,
-  STORE_PATH,
   giftEmail,
   orderConfirmationEmail,
   purchasesEmail,
@@ -49,26 +49,23 @@ const confirmationLinks = {
   orders: "https://hub.test/store/orders",
 };
 
-function expectAccessLater(html: string, urls: { store: string; library: string }) {
+function expectAccessLater(html: string, library: string) {
   expect(html).toContain("How to access your purchase later");
   expect(html).toContain("Step 1.");
   expect(html).toContain("Go to");
-  expect(html).toContain(`href="${urls.store}"`);
-  expect(html).toContain(urls.store.replace(/^https?:\/\//, ""));
+  expect(html).toContain(`href="${library}">${STORE_LIBRARY_DISPLAY}</a>`);
   expect(html).toContain("sign in with this same email address");
-  expect(html).toContain("We email you a sign-in link");
+  expect(html).toContain("We'll email you a sign-in link");
   expect(html).toContain("there's no password");
   expect(html).toContain("Step 2.");
   expect(html).toContain("Open My Library");
   expect(html).toContain("Step 3.");
   expect(html).toContain("Read online, or download the PDF where it's included");
   expect(html).toContain(`up to ${PDF_DOWNLOAD_LIMIT} downloads`);
-  expect(html).toContain(`href="${urls.library}"`);
   expect(html).toContain(`mailto:${STORE_HELP_EMAIL}`);
   expect(html).toContain(STORE_HELP_EMAIL);
   expect(html).toContain("Reply to this email or write to");
-  expect(urls.store.endsWith(STORE_PATH)).toBe(true);
-  expect(urls.library.endsWith(STORE_LIBRARY_PATH)).toBe(true);
+  expect(library.endsWith(STORE_LIBRARY_PATH)).toBe(true);
 }
 
 describe("How to access your purchase later", () => {
@@ -82,7 +79,7 @@ describe("How to access your purchase later", () => {
 
   it("puts the three steps, library link and help email in the confirmation", () => {
     const mail = orderConfirmationEmail(order, [selfBundle], { ...confirmationLinks, pdfs: [pdf] });
-    expectAccessLater(mail.html, { store: "https://hub.test/store", library: confirmationLinks.library });
+    expectAccessLater(mail.html, confirmationLinks.library);
   });
 
   it("puts the PDF button near the top of the confirmation, before the items and the access section", () => {
@@ -101,7 +98,7 @@ describe("How to access your purchase later", () => {
 
   it("applies the same section to gift and resend-purchases, which share the helper", () => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://hub.test");
-    const urls = { store: "https://hub.test/store", library: "https://hub.test/store/library" };
+    const library = "https://hub.test/store/library";
 
     const gift = giftEmail({
       fromName: "Example Buyer",
@@ -110,7 +107,7 @@ describe("How to access your purchase later", () => {
       message: "Enjoy this.",
       redeemUrl: "https://hub.test/store/redeem?code=GIFT-CODE-1",
     });
-    expectAccessLater(gift.html, urls);
+    expectAccessLater(gift.html, library);
     expect(gift.html).toContain("Claim your gift");
     expect(gift.html).toContain("https://hub.test/store/redeem?code=GIFT-CODE-1");
 
@@ -119,7 +116,7 @@ describe("How to access your purchase later", () => {
       "https://hub.test/store/auth/confirm?token_hash=t",
       [pdf]
     );
-    expectAccessLater(resend.html, urls);
+    expectAccessLater(resend.html, library);
     expect(resend.html).toContain("https://hub.test/store/auth/confirm?token_hash=t");
     expect(resend.html).toContain("This link signs you in and works once");
   });

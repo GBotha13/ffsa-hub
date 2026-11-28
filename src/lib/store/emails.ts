@@ -15,7 +15,6 @@ import { fulfilmentLabel } from "./settle";
 import type { FulfilmentStatus, StoreOrder, StoreOrderItem } from "./types";
 
 /** Public Store routes used in buyer emails. Built with appUrl(). */
-export const STORE_PATH = "/store";
 export const STORE_LIBRARY_PATH = "/store/library";
 export const STORE_HELP_EMAIL = "media@ffsouthafrica.com";
 
@@ -74,30 +73,27 @@ function pdfButtons(pdfs: EmailPdfLink[] | undefined): string {
 }
 
 
-function storeUrls(explicit?: { store?: string; library?: string }): { store: string; library: string } {
-  const base = appUrl();
-  const library = explicit?.library ?? `${base}${STORE_LIBRARY_PATH}`;
-  const store = explicit?.store ?? (library.endsWith("/library") ? library.replace(/\/library$/, "") : `${base}${STORE_PATH}`);
-  return { store, library };
+function libraryUrl(explicit?: { library?: string }): string {
+  return explicit?.library ?? `${appUrl()}${STORE_LIBRARY_PATH}`;
 }
 
-function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//, "");
-}
+/** Typable public address for My Library, shown in buyer emails. */
+export const STORE_LIBRARY_DISPLAY = "ffsahub.com/store/library";
 
 /**
  * Shared "How to access your purchase later" block. Used by the order
- * confirmation, gift, and resend-purchases emails. URLs default to
- * appUrl() + the real Store paths; confirmation passes the same library
- * link already given to the buyer.
+ * confirmation, gift, and resend-purchases emails. The library URL defaults
+ * to appUrl() + /store/library; confirmation passes the same library link
+ * already given to the buyer. Step 1's visible text is always the public
+ * ffsahub.com/store/library address.
  */
-export function accessLaterSection(urls?: { store?: string; library?: string }): string {
-  const { store, library } = storeUrls(urls);
+export function accessLaterSection(urls?: { library?: string }): string {
+  const library = libraryUrl(urls);
   return [
     feDivider(),
     feEyebrow("How to access your purchase later"),
     feParagraph(
-      `<strong>Step 1.</strong> Go to <a href="${feEsc(store)}">${feEsc(displayUrl(store))}</a> and sign in with this same email address. We email you a sign-in link; there's no password.`
+      `<strong>Step 1.</strong> Go to <a href="${feEsc(library)}">${feEsc(STORE_LIBRARY_DISPLAY)}</a> and sign in with this same email address. We'll email you a sign-in link; there's no password.`
     ),
     feParagraph("<strong>Step 2.</strong> Open My Library."),
     feParagraph(
