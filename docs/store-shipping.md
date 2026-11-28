@@ -43,8 +43,8 @@ off by default.
   GET/PATCH use the session client, so RLS must allow `store.view` to SELECT
   and `store.manage` to INSERT and UPDATE (upsert).
 
-TODO(store-shipping): migration number pending — Hub Data will write this
-migration (unapplied) and report its number. Do not apply it.
+Migration 425 (`supabase/migrations/425_store_settings.sql`) is written and
+unapplied. Do not apply it; applying is Jack's call.
 
 ## Schema for Hub Data (do not apply)
 
@@ -53,7 +53,7 @@ the fee (0 is a valid "free delivery" setting, so a seed row of 0 would
 turn delivery on immediately).
 
 ```sql
--- TODO(store-shipping): migration number pending — Hub Data will assign it.
+-- Migration 425 (supabase/migrations/425_store_settings.sql). Not applied.
 CREATE TABLE IF NOT EXISTS public.store_settings (
   id                  boolean PRIMARY KEY DEFAULT true CHECK (id),   -- single row, like equipment_settings
   shipping_fee_cents  integer NOT NULL DEFAULT 0 CHECK (shipping_fee_cents BETWEEN 0 AND 1000000),
