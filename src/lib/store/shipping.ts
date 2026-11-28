@@ -7,8 +7,8 @@
 //   * SA phone normalisation (+27…), 4-digit postal codes;
 //   * validateDeliveryDetails: phone + a full SA address, with a stable
 //     { error, code, field } for every way it can fail (Hub UI maps by code).
-// The fee itself lives behind services/store.ts (getShippingFeeCents), so
-// moving it to a settings table later is a one-function change.
+// The fee itself lives in store_settings, read by services/store.ts
+// (getShippingFeeCents / readPublicShippingFeeCents).
 // ============================================================
 
 import type { DeliveryAddress } from "./types";
@@ -102,7 +102,7 @@ export const DELIVERY_COPY = {
  * address shape, line1, city, province, postal code, phone.
  *   address_required  – address / line1 / city / province / postal_code missing
  *   invalid_address   – a field is the wrong type or too long
- *   invalid_country   – country present and not ZA / South Africa
+ *   invalid_country   – country key present and not exactly "ZA"
  *   invalid_province  – not one of the nine
  *   invalid_postal_code – not 4 digits
  *   phone_required / invalid_phone
@@ -116,9 +116,11 @@ export function validateDeliveryDetails(input: {
   if (typeof a !== "object" || Array.isArray(a)) return issue("invalid_address", "delivery_address", DELIVERY_COPY.address);
   const r = a as Record<string, unknown>;
 
+  // Country is fixed to ZA server-side and is not a buyer field. A sent
+  // country key is tolerated only when it is exactly "ZA"; anything else
+  // (including "za" or "South Africa") is invalid_country. Always stored as ZA.
   if (r.country !== undefined && r.country !== null && r.country !== "") {
-    const c = typeof r.country === "string" ? fold(r.country) : "";
-    if (!["za", "zaf", "southafrica"].includes(c)) return issue("invalid_country", "delivery_address.country", DELIVERY_COPY.country);
+    if (r.country !== "ZA") return issue("invalid_country", "delivery_address.country", DELIVERY_COPY.country);
   }
 
   const line1 = text(r.line1, 120);

@@ -3,6 +3,7 @@ import { payfastProvider } from "@/lib/payments/payfast";
 import { createMemoryDb, storeRpcs, storeTriggers, type MemoryDb } from "../testing/memory-db";
 import { catalogue, IDS } from "../testing/fixtures";
 import { storeStripeClient } from "../stripe";
+import { resetStoreSettingsUnavailableLog } from "@/services/store";
 
 vi.mock("server-only", () => ({}));
 
@@ -44,19 +45,27 @@ const COUPONS = [
   { ...COUPON_BASE, id: "c-free", code: "FREEGIFT", percent_off: 100 },
 ];
 
-/** Shipping products allow delivery and carry the flat fee, like the admin setting writes it. */
-function seed(opts: { fee?: number; allowDelivery?: boolean } = {}) {
-  const fee = opts.fee ?? FEE;
-  db = createMemoryDb(
-    {
-      users: [{ id: STAFF.id, is_active: true }],
-      user_roles: [{ user_id: STAFF.id, roles: { name: "staff" } }],
-      store_products: catalogue.products.map((p) => (p.ships ? { ...p, allow_delivery: opts.allowDelivery ?? true, delivery_fee_cents: fee } : p)),
-      store_variants: catalogue.variants,
-      store_coupons: COUPONS,
-    },
-    { rpc: storeRpcs, triggers: storeTriggers, unique: { store_products: [["slug"]], store_coupons: [["code"]], store_coupon_redemptions: [["order_id"]], store_stripe_events: [["event_id"]] } }
-  );
+/** Products can allow delivery; the flat fee lives on store_settings, not on the product. */
+function seed(opts: { fee?: number | null; allowDelivery?: boolean; missingSettings?: boolean } = {}) {
+  const fee = opts.fee === undefined ? FEE : opts.fee;
+  const tables: Record<string, Array<Record<string, unknown>>> = {
+    users: [{ id: STAFF.id, is_active: true }],
+    user_roles: [{ user_id: STAFF.id, roles: { name: "staff" } }],
+    store_products: catalogue.products.map((p) => (p.ships ? { ...p, allow_delivery: opts.allowDelivery ?? true } : p)),
+    store_variants: catalogue.variants,
+    store_coupons: COUPONS,
+  };
+  if (!opts.missingSettings && fee != null) {
+    tables.store_settings = [{ id: true, shipping_fee_cents: fee, updated_by: null, updated_at: "2026-11-01T00:00:00Z" }];
+  } else if (!opts.missingSettings) {
+    tables.store_settings = [];
+  }
+  db = createMemoryDb(tables, {
+    rpc: storeRpcs,
+    triggers: storeTriggers,
+    missingTables: opts.missingSettings ? ["store_settings"] : undefined,
+    unique: { store_products: [["slug"]], store_coupons: [["code"]], store_coupon_redemptions: [["order_id"]], store_stripe_events: [["event_id"]], store_settings: [["id"]] },
+  });
 }
 
 const json = (body: unknown, method = "POST") => new Request("https://hub.test/x", { method, headers: { "Content-Type": "application/json", "x-forwarded-for": "7.7.7.7" }, body: JSON.stringify(body) });
@@ -103,6 +112,7 @@ beforeEach(() => {
   grants = [];
   limiterRef.current?.reset();
   sendTransactional.mockClear();
+  resetStoreSettingsUnavailableLog();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -229,6 +239,8 @@ describe("checkout: delivery", () => {
     ["short postal code", { delivery_address: { ...address, postal_code: "253" } }, "invalid_postal_code", "delivery_address.postal_code"],
     ["letters in postal code", { delivery_address: { ...address, postal_code: "25a1" } }, "invalid_postal_code", "delivery_address.postal_code"],
     ["another country", { delivery_address: { ...address, country: "NA" } }, "invalid_country", "delivery_address.country"],
+    ["lowercase za", { delivery_address: { ...address, country: "za" } }, "invalid_country", "delivery_address.country"],
+    ["South Africa as country", { delivery_address: { ...address, country: "South Africa" } }, "invalid_country", "delivery_address.country"],
     ["no phone", { buyer: { name: "Example Buyer", email: "buyer@example.org" } }, "phone_required", "buyer.phone"],
     ["blank phone", { buyer: { name: "Example Buyer", email: "buyer@example.org", phone: "  " } }, "phone_required", "buyer.phone"],
     ["foreign phone", { buyer: { name: "Example Buyer", email: "buyer@example.org", phone: "+1 555 123 4567" } }, "invalid_phone", "buyer.phone"],
@@ -238,6 +250,13 @@ describe("checkout: delivery", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: expect.any(String), code, field });
     expect(db.table("store_orders")).toHaveLength(0);
+  });
+
+  it("tolerates delivery_address.country exactly ZA and still stores ZA", async () => {
+    sandbox();
+    const res = await checkout(order({ delivery_address: { ...address, country: "ZA" } }));
+    expect(res.status).toBe(200);
+    expect(db.table("store_orders")[0].delivery_address).toEqual({ ...address, country: "ZA" });
   });
 
   it("pickup is unchanged: free, no address stored, phone optional and kept as typed; a stray address is dropped", async () => {
@@ -339,6 +358,23 @@ describe("GET /api/store/shipping (public)", () => {
     seed({ allowDelivery: false });
     expect((await (await GET()).json()).deliveryEnabled).toBe(false);
   });
+
+  it("stays up when the settings row is missing: feeCents null, deliveryEnabled false", async () => {
+    seed({ fee: null });
+    const { GET } = await import("@/app/api/store/shipping/route");
+    expect(await (await GET()).json()).toMatchObject({ country: "ZA", feeCents: null, deliveryEnabled: false });
+  });
+
+  it("stays up when the table is missing (migration not applied), and logs the miss once", async () => {
+    seed({ missingSettings: true });
+    const { GET } = await import("@/app/api/store/shipping/route");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await (await GET()).json()).toMatchObject({ country: "ZA", feeCents: null, deliveryEnabled: false, provinces: expect.any(Array) });
+    expect((await GET()).status).toBe(200);
+    expect(await (await GET()).json()).toMatchObject({ deliveryEnabled: false });
+    expect(log.mock.calls.filter((c) => String(c[0]).includes("store_settings is unavailable"))).toHaveLength(1);
+    log.mockRestore();
+  });
 });
 
 describe("/api/store/admin/shipping", () => {
@@ -356,26 +392,25 @@ describe("/api/store/admin/shipping", () => {
     grants = ["store.view"];
     expect((await patch({ feeCents: 100 })).status).toBe(403);
     expect((await (await route()).GET()).status).toBe(200);
-    expect(db.table("store_products").filter((p) => p.ships).every((p) => p.delivery_fee_cents === FEE)).toBe(true);
+    expect(db.table("store_settings")[0]).toMatchObject({ shipping_fee_cents: FEE });
   });
 
-  it("GET shows the fee and how many published products can be delivered", async () => {
+  it("GET returns the fee from store_settings", async () => {
     who = STAFF;
     grants = ["store.view"];
-    expect(await (await (await route()).GET()).json()).toEqual({ feeCents: FEE, deliveryProducts: 3 });
+    expect(await (await (await route()).GET()).json()).toEqual({ feeCents: FEE });
   });
 
-  it("PATCH (and PUT) set the fee on every shipping product, and checkout uses it at once", async () => {
+  it("PATCH (and PUT) upsert the store_settings row, and checkout uses it at once", async () => {
     sandbox();
     who = STAFF;
     grants = ["store.manage"];
     const res = await patch({ feeCents: 8000 });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, feeCents: 8000, updated: 3 });
-    expect(db.table("store_products").filter((p) => p.ships).map((p) => p.delivery_fee_cents)).toEqual([8000, 8000, 8000]);
-    expect(db.table("store_products").find((p) => p.id === IDS.review)!.delivery_fee_cents).toBe(0);
+    expect(await res.json()).toEqual({ success: true, feeCents: 8000 });
+    expect(db.table("store_settings")).toEqual([expect.objectContaining({ id: true, shipping_fee_cents: 8000, updated_by: STAFF.id })]);
     expect((await patch({ feeCents: 0 }, "PUT")).status).toBe(200);
-    expect(await (await (await route()).GET()).json()).toMatchObject({ feeCents: 0 });
+    expect(await (await (await route()).GET()).json()).toEqual({ feeCents: 0 });
     await patch({ feeCents: 7000 });
     who = null;
     await checkout(order());
@@ -396,15 +431,69 @@ describe("/api/store/admin/shipping", () => {
     const res = await patch(body);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: expect.any(String), code: "invalid_fee", field: "feeCents" });
-    expect(db.table("store_products").filter((p) => p.ships).every((p) => p.delivery_fee_cents === FEE)).toBe(true);
+    expect(db.table("store_settings")[0]).toMatchObject({ shipping_fee_cents: FEE });
   });
 
-  it("409 no_shipping_products when nothing ships yet (nowhere to keep the fee)", async () => {
+  it("GET returns feeCents null when the row isn't there yet; PATCH upserts it", async () => {
+    sandbox();
+    seed({ fee: null });
     who = STAFF;
     grants = ["store.manage"];
-    db.table("store_products").splice(0, db.table("store_products").length, ...db.table("store_products").filter((p) => !p.ships));
+    expect(await (await (await route()).GET()).json()).toEqual({ feeCents: null });
+    const res = await patch({ feeCents: 1000 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, feeCents: 1000 });
+    expect(db.table("store_settings")).toEqual([expect.objectContaining({ id: true, shipping_fee_cents: 1000, updated_by: STAFF.id })]);
+    who = null;
+    const paid = await checkout(order());
+    expect(paid.status).toBe(200);
+    expect(db.table("store_orders")[0]).toMatchObject({ delivery_cents: 1000, total_cents: 51000 });
+  });
+
+  it("a missing table is 503 store_settings_unavailable on GET and PATCH", async () => {
+    seed({ missingSettings: true });
+    who = STAFF;
+    grants = ["store.view"];
+    const get = await (await route()).GET();
+    expect(get.status).toBe(503);
+    expect(await get.json()).toEqual({ error: expect.any(String), code: "store_settings_unavailable" });
+    grants = ["store.manage"];
     const res = await patch({ feeCents: 100 });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "no_shipping_products" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "store_settings_unavailable" });
+  });
+});
+
+describe("checkout and quote when settings are missing", () => {
+  it("an empty settings table keeps the store up and refuses delivery", async () => {
+    sandbox();
+    seed({ fee: null });
+    const res = await checkout(order());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String), code: "delivery_unavailable", field: "fulfilment" });
+    expect(db.table("store_orders")).toHaveLength(0);
+    const q = await (await import("@/app/api/store/quote/route")).POST(json({ lines: [TEE], fulfilment: "delivery" }));
+    expect(q.status).toBe(400);
+    expect(await q.json()).toMatchObject({ code: "delivery_unavailable" });
+    const pickup = await (await import("@/app/api/store/quote/route")).POST(json({ lines: [TEE] }));
+    expect(pickup.status).toBe(200);
+    expect(await pickup.json()).toMatchObject({ ok: true, fulfilment: "collect", deliveryAvailable: false, deliveryFeeCents: null, totalCents: 50000 });
+  });
+
+  it("a missing table keeps checkout and quote up and refuses delivery", async () => {
+    sandbox();
+    seed({ missingSettings: true });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await checkout(order());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "delivery_unavailable", field: "fulfilment" });
+    expect(db.table("store_orders")).toHaveLength(0);
+    const again = await checkout(order());
+    expect(again.status).toBe(400);
+    const pickup = await checkout(order({ fulfilment: "collect" }));
+    expect(pickup.status).toBe(200);
+    expect(db.table("store_orders")[0]).toMatchObject({ fulfilment_method: "collect", delivery_cents: 0, total_cents: 50000 });
+    expect(log.mock.calls.filter((c) => String(c[0]).includes("store_settings is unavailable"))).toHaveLength(1);
+    log.mockRestore();
   });
 });

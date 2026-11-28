@@ -7,7 +7,7 @@ import { checkCouponCode, couponGuessAllowed } from "@/lib/store/coupon-server";
 import { couponCodeField } from "@/lib/store/coupons";
 import { storeAdminClient } from "@/lib/store/db";
 import type { StoreProduct, StoreVariant } from "@/lib/store/types";
-import { getProductsByIds, getShippingFeeCents, listVariants } from "@/services/store";
+import { getProductsByIds, listVariants, readPublicShippingFeeCents } from "@/services/store";
 import { NO_STORE, readJson } from "../_shared";
 
 const schema = z.object({
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   const anyShips = catalogue.products.some((p) => p.ships);
   let feeCents: number | null = null;
   if (anyShips) {
-    const { data: fee, error: feeErr } = await getShippingFeeCents(storeAdminClient());
+    const { feeCents: fee, error: feeErr } = await readPublicShippingFeeCents(storeAdminClient(), "POST /api/store/quote");
     if (feeErr) return NextResponse.json({ error: "We couldn't load the store. Try again.", code: "db_error" }, { status: 500, headers: NO_STORE });
     feeCents = fee;
   }

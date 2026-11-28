@@ -47,42 +47,101 @@ export async function getProductsByIds(supabase: Client, ids: string[]) {
 }
 
 /**
- * The store-wide flat delivery fee, in cents. No settings table exists yet
- * (a proposal is in docs/store-shipping.md), so the fee is kept in the
- * existing store_products.delivery_fee_cents column: the setting is the
- * highest value across every shipping product, and setShippingFeeCents
- * writes the same value to all of them. Swap this one pair of functions for
- * a store_settings read/write and nothing else changes.
- * Needs a client that can see unpublished rows (the service-role client).
+ * The store-wide flat delivery fee, in cents, from the single-row
+ * store_settings table (id = true, shipping_fee_cents).
+ *
+ * TODO(store-shipping): migration number pending — Hub Data will write the
+ * store_settings migration and report its number. Until it is applied the
+ * table is missing; callers must handle store_settings_unavailable.
+ *
+ * Public checkout/quote/shipping reads go through the service-role client
+ * (same pattern as coupons and cover URLs — not a public RLS read). Staff
+ * admin GET/PATCH use the session client, so the migration's RLS must let
+ * store.view SELECT and store.manage INSERT/UPDATE.
  */
-export async function getShippingSettings(
-  supabase: Client
-): Promise<{ data: { feeCents: number; deliveryProducts: number } | null; error: { message?: string; code?: string } | null }> {
-  const { data, error } = await supabase.from("store_products").select("delivery_fee_cents, allow_delivery, status").eq("ships", true);
-  if (error) return { data: null, error };
-  const rows = (data ?? []) as Array<{ delivery_fee_cents: number | null; allow_delivery: boolean; status: string }>;
-  return {
-    data: {
-      feeCents: rows.length ? Math.max(...rows.map((r) => r.delivery_fee_cents ?? 0)) : 0,
-      deliveryProducts: rows.filter((r) => r.allow_delivery && r.status === "published").length,
-    },
-    error: null,
-  };
+export type StoreSettingsError = { message?: string; code?: string };
+
+/** PostgREST PGRST205 ("Could not find the table") or Postgres 42P01. */
+export function isStoreSettingsUnavailable(error: StoreSettingsError | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? "";
+  if (code === "PGRST205" || code === "42P01") return true;
+  const message = (error.message ?? "").toLowerCase();
+  return /could not find the table/.test(message) || /relation .+ does not exist/.test(message);
 }
 
-export async function getShippingFeeCents(supabase: Client): Promise<{ data: number | null; error: { message?: string; code?: string } | null }> {
+let loggedMissingSettings = false;
+
+/** Log a missing store_settings table once per process, so a busy checkout doesn't flood the logs. */
+export function logStoreSettingsUnavailable(error: StoreSettingsError, where: string) {
+  if (loggedMissingSettings) return;
+  loggedMissingSettings = true;
+  console.error(
+    `[store/shipping] store_settings is unavailable (${error.code ?? ""} ${error.message ?? ""}). Delivery stays off until the migration is applied. (${where})`
+  );
+}
+
+/** Test-only: let a suite see the "log once" line again. */
+export function resetStoreSettingsUnavailableLog() {
+  loggedMissingSettings = false;
+}
+
+export async function getShippingSettings(
+  supabase: Client
+): Promise<{ data: { feeCents: number } | null; error: StoreSettingsError | null }> {
+  const { data, error } = await supabase.from("store_settings").select("shipping_fee_cents").eq("id", true).maybeSingle();
+  if (error) return { data: null, error };
+  const row = data as { shipping_fee_cents: number } | null;
+  if (!row) return { data: null, error: null };
+  return { data: { feeCents: row.shipping_fee_cents }, error: null };
+}
+
+export async function getShippingFeeCents(supabase: Client): Promise<{ data: number | null; error: StoreSettingsError | null }> {
   const { data, error } = await getShippingSettings(supabase);
   return { data: data ? data.feeCents : null, error };
 }
 
-/** Set the flat fee on every shipping product (see getShippingFeeCents). Returns how many rows it wrote. */
-export async function setShippingFeeCents(supabase: Client, cents: number) {
+/**
+ * Public and checkout path: a usable fee, or null (treat delivery as
+ * unavailable). A missing table is logged once and does not fail the request.
+ * Other database errors are returned so the caller can 500.
+ */
+export async function readPublicShippingFeeCents(
+  supabase: Client,
+  where: string
+): Promise<{ feeCents: number | null; error: StoreSettingsError | null }> {
+  const { data, error } = await getShippingFeeCents(supabase);
+  if (!error) return { feeCents: data, error: null };
+  if (isStoreSettingsUnavailable(error)) {
+    logStoreSettingsUnavailable(error, where);
+    return { feeCents: null, error: null };
+  }
+  return { feeCents: null, error };
+}
+
+/** True when at least one published product can be delivered. Used with a configured fee for deliveryEnabled. */
+export async function anyPublishedDeliveryProduct(supabase: Client): Promise<boolean> {
   const { data, error } = await supabase
     .from("store_products")
-    .update({ delivery_fee_cents: cents, updated_at: new Date().toISOString() })
+    .select("id")
     .eq("ships", true)
-    .select("id");
-  return { data: error ? null : ((data ?? []) as unknown[]).length, error };
+    .eq("allow_delivery", true)
+    .eq("status", "published")
+    .limit(1);
+  return !error && (data?.length ?? 0) > 0;
+}
+
+/** Upsert the single store_settings row (id = true). */
+export async function setShippingFeeCents(supabase: Client, cents: number, updatedBy?: string | null) {
+  const { data, error } = await supabase
+    .from("store_settings")
+    .upsert(
+      { id: true, shipping_fee_cents: cents, updated_by: updatedBy ?? null, updated_at: new Date().toISOString() },
+      { onConflict: "id" }
+    )
+    .select("shipping_fee_cents")
+    .single();
+  return { data: error ? null : (data as { shipping_fee_cents: number }), error };
 }
 
 export async function createProduct(supabase: Client, row: ProductRow & { created_by?: string | null }) {

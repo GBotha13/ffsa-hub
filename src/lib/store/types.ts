@@ -84,7 +84,7 @@ export type DeliveryAddress = {
   city: string;
   province: string;
   postal_code: string;
-  /** Always "ZA" on orders made after delivery came back; older rows have none. */
+  /** Always "ZA". Set by the server; not a buyer field. */
   country?: "ZA";
 };
 

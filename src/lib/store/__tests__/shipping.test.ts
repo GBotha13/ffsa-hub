@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { priceCart } from "../cart";
 import { orderConfirmationEmail, eftInstructionsEmail, mediaNoticeEmail, addressLines } from "../emails";
 import { isPostalCode, normaliseProvince, normaliseSaPhone, SA_PROVINCES, validateDeliveryDetails } from "../shipping";
+import { isStoreSettingsUnavailable } from "@/services/store";
 import { catalogue, IDS } from "../testing/fixtures";
 import type { StoreOrder, StoreOrderItem } from "../types";
 
@@ -52,19 +53,23 @@ describe("validateDeliveryDetails", () => {
     return r as Extract<typeof r, { ok: false }>;
   };
 
-  it("accepts a full address, normalising province, phone and country; line2 and suburb are optional", () => {
-    expect(ok({ ...addr, province: "northwest", line2: " Unit 2 ", suburb: "Die Bult", country: "South Africa" })).toEqual({
+  it("accepts a full address, normalising province and phone; line2 and suburb are optional; country is always stored as ZA", () => {
+    expect(ok({ ...addr, province: "northwest", line2: " Unit 2 ", suburb: "Die Bult" })).toEqual({
       ok: true,
       phone: "+27821234567",
       address: { line1: "1 Example Street", line2: "Unit 2", suburb: "Die Bult", city: "Potchefstroom", province: "North West", postal_code: "2531", country: "ZA" },
     });
     const minimal = ok();
     expect(minimal.ok && minimal.address).toEqual({ ...addr, country: "ZA" });
-    for (const c of ["ZA", "za", "ZAF", undefined, null, ""]) expect(ok({ ...addr, country: c }).ok).toBe(true);
+    // Country is not a buyer field: omitted, null, blank, or exactly "ZA" are fine.
+    for (const c of ["ZA", undefined, null, ""]) expect(ok({ ...addr, country: c }).ok).toBe(true);
+    expect(ok({ ...addr, country: "ZA" }).ok && (ok({ ...addr, country: "ZA" }) as { address: { country: string } }).address.country).toBe("ZA");
   });
 
-  it("refuses another country", () => {
-    for (const c of ["US", "Namibia", "NA", 27]) expect(fail({ ...addr, country: c })).toMatchObject({ code: "invalid_country", field: "delivery_address.country" });
+  it("refuses a country key that isn't exactly ZA", () => {
+    for (const c of ["za", "ZAF", "South Africa", "US", "Namibia", "NA", 27]) {
+      expect(fail({ ...addr, country: c }), String(c)).toMatchObject({ code: "invalid_country", field: "delivery_address.country" });
+    }
   });
 
   it("address_required names the missing field", () => {
@@ -196,5 +201,17 @@ describe("emails carry the address and the fee", () => {
     expect(text(m.html)).toMatch(/Amount R 290 Includes delivery R 65 Reference/);
     const pickup = eftInstructionsEmail({ ...order, payment_method: "eft", fulfilment_method: "collect", delivery_cents: 0 }, { bank: "B", accountName: "A", accountNumber: "1", branchCode: "2" }, "x");
     expect(text(pickup.html)).not.toContain("Includes delivery");
+  });
+});
+
+describe("isStoreSettingsUnavailable", () => {
+  it("recognises PostgREST PGRST205 and Postgres 42P01, and the usual messages", () => {
+    expect(isStoreSettingsUnavailable({ code: "PGRST205", message: "Could not find the table 'public.store_settings' in the schema cache" })).toBe(true);
+    expect(isStoreSettingsUnavailable({ code: "42P01", message: 'relation "public.store_settings" does not exist' })).toBe(true);
+    expect(isStoreSettingsUnavailable({ message: "Could not find the table public.store_settings" })).toBe(true);
+    expect(isStoreSettingsUnavailable({ message: 'relation "store_settings" does not exist' })).toBe(true);
+    expect(isStoreSettingsUnavailable(null)).toBe(false);
+    expect(isStoreSettingsUnavailable({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" })).toBe(false);
+    expect(isStoreSettingsUnavailable({ code: "42501", message: "permission denied" })).toBe(false);
   });
 });

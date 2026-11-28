@@ -60,9 +60,9 @@ export function kindIncludesPdf(k: ProductKind): boolean {
 
 /**
  * The fee isn't a product field any more: delivery is one flat store-wide fee
- * (PATCH /api/store/admin/shipping), so saving a product never writes it. A
- * new product gets the column default (0); the fee that counts is read by
- * getShippingFeeCents, which looks across every shipping product.
+ * in store_settings (PATCH /api/store/admin/shipping), so saving a product
+ * never writes it. A new product still gets the leftover column default (0);
+ * the fee that counts is read by getShippingFeeCents.
  */
 export type ProductRow = Omit<StoreProduct, "id" | "created_at" | "updated_at" | "currency" | "delivery_fee_cents">;
 

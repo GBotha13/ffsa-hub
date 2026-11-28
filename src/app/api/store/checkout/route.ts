@@ -13,7 +13,7 @@ import { formatZar } from "@/lib/store/money";
 import { splitName, storePayfastAllowed } from "@/lib/store/payments";
 import { createStoreStripeSession, storeStripeAllowed, storeStripeClient } from "@/lib/store/stripe";
 import type { DeliveryAddress, PaymentMethod, StoreOrder, StoreProduct, StoreVariant } from "@/lib/store/types";
-import { applyCouponToOrder, cancelPendingOrder, createOrder, deleteOrder, getProductsByIds, getShippingFeeCents, listVariants, setStripeSession, undoFreeOrder } from "@/services/store";
+import { applyCouponToOrder, cancelPendingOrder, createOrder, deleteOrder, getProductsByIds, listVariants, readPublicShippingFeeCents, setStripeSession, undoFreeOrder } from "@/services/store";
 import { thanksPath } from "@/lib/store/signing";
 import { validateDeliveryDetails } from "@/lib/store/shipping";
 import { bad, badField, NO_STORE, readJson } from "../_shared";
@@ -51,12 +51,14 @@ export async function POST(request: Request) {
   const admin = storeAdminClient();
 
   // The flat delivery fee is the server's setting: the client never sends it.
-  // Only read when this order asks for delivery.
+  // Only read when this order asks for delivery. A missing store_settings
+  // table (migration not applied) or an empty row leaves the fee unset, so
+  // priceCart refuses delivery with delivery_unavailable and checkout stays up.
   let deliveryFeeCents: number | null = null;
   if (input.fulfilment === "delivery") {
-    const { data: fee, error: feeErr } = await getShippingFeeCents(admin);
+    const { feeCents, error: feeErr } = await readPublicShippingFeeCents(admin, "POST /api/store/checkout");
     if (feeErr) return NextResponse.json({ error: "We couldn't load the store. Try again.", code: "db_error" }, { status: 500, headers: NO_STORE });
-    deliveryFeeCents = fee;
+    deliveryFeeCents = feeCents;
   }
 
   const priced = priceCart(

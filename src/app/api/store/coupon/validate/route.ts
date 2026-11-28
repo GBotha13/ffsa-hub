@@ -6,7 +6,7 @@ import { checkCouponCode, couponGuessAllowed } from "@/lib/store/coupon-server";
 import { COUPON_ERRORS } from "@/lib/store/coupons";
 import { storeAdminClient } from "@/lib/store/db";
 import type { StoreProduct, StoreVariant } from "@/lib/store/types";
-import { getProductsByIds, getShippingFeeCents, listVariants } from "@/services/store";
+import { getProductsByIds, listVariants, readPublicShippingFeeCents } from "@/services/store";
 import { bad, badField, NO_STORE, readJson } from "../../_shared";
 
 const schema = z.object({
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   if (pErr || vErr) return bad("We couldn't load the store. Try again.", 500);
   let deliveryFeeCents: number | null = null;
   if (parsed.data.fulfilment === "delivery") {
-    const { data: fee, error: feeErr } = await getShippingFeeCents(storeAdminClient());
+    const { feeCents: fee, error: feeErr } = await readPublicShippingFeeCents(storeAdminClient(), "POST /api/store/coupon/validate");
     if (feeErr) return bad("We couldn't load the store. Try again.", 500);
     deliveryFeeCents = fee;
   }
