@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { joinSubmitSchema } from "./schema";
+
+const submitter = {
+  role: "submitter" as const,
+  kind: "adult" as const,
+  firstName: "Thandi",
+  lastName: "Ndlovu",
+  phone: "082 360 7001",
+  email: "thandi@example.com",
+  teamIds: ["welcoming", "hospitality"],
+};
+
+const valid = {
+  startedAt: Date.now() - 5_000,
+  people: [submitter],
+  timeIds: ["sunday_service"],
+  availability: "most_sundays" as const,
+  experience: "yes" as const,
+  inHouseChurch: false,
+  campus: "potch" as const,
+  photoConsent: false,
+  whatsappOptIn: true as const,
+  dataConsent: true as const,
+};
+
+describe("joinSubmitSchema", () => {
+  it("accepts a complete sign-up with Marlon’s team ids", () => {
+    expect(joinSubmitSchema.parse(valid).people[0]?.teamIds).toEqual(["welcoming", "hospitality"]);
+  });
+
+  it("rejects starter-list ids that are not on the serve form", () => {
+    const parsed = joinSubmitSchema.safeParse({
+      ...valid,
+      people: [{ ...submitter, teamIds: ["sound"] }],
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("requires data consent and WhatsApp opt-in, and a house or campus", () => {
+    expect(joinSubmitSchema.safeParse({ ...valid, dataConsent: false }).success).toBe(false);
+    expect(joinSubmitSchema.safeParse({ ...valid, whatsappOptIn: false }).success).toBe(false);
+    expect(joinSubmitSchema.safeParse({ ...valid, inHouseChurch: true }).success).toBe(false);
+    expect(joinSubmitSchema.safeParse({ ...valid, campus: undefined }).success).toBe(false);
+  });
+
+  it("treats photo consent as optional and stores the real answer", () => {
+    expect(joinSubmitSchema.parse({ ...valid, photoConsent: false }).photoConsent).toBe(false);
+    expect(joinSubmitSchema.parse({ ...valid, photoConsent: true }).photoConsent).toBe(true);
+    expect(joinSubmitSchema.parse({ ...valid, photoConsent: undefined }).photoConsent).toBe(false);
+  });
+
+  it("requires guardian consent when a child is on the form", () => {
+    const child = {
+      role: "child" as const,
+      kind: "child" as const,
+      ageBand: "6-11" as const,
+      firstName: "Lerato",
+      lastName: "Ndlovu",
+      teamIds: ["kids-church"],
+    };
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [submitter, child] }).success).toBe(false);
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [submitter, child], guardianConsent: true }).success).toBe(
+      true
+    );
+  });
+
+  it("rejects a bad WhatsApp number and accepts a South African mobile", () => {
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [{ ...submitter, phone: "123" }] }).success).toBe(false);
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [{ ...submitter, phone: "not-a-number" }] }).success).toBe(
+      false
+    );
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [{ ...submitter, phone: "1".repeat(33) }] }).success).toBe(
+      false
+    );
+    expect(joinSubmitSchema.safeParse({ ...valid, people: [{ ...submitter, phone: "082 360 8111" }] }).success).toBe(
+      true
+    );
+  });
+});
