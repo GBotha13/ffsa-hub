@@ -96,3 +96,67 @@ describe("427 Missio serve served before", () => {
     expect(down427).not.toMatch(/DROP TABLE/i);
   });
 });
+
+const migration428 = readFileSync(path.join(root, "supabase/migrations/428_missio_serve_form_config.sql"), "utf8");
+const rollback428 = readFileSync(path.join(root, "supabase/rollbacks/428_missio_serve_form_config.sql"), "utf8");
+const code428 = stripSqlComments(migration428);
+const down428 = stripSqlComments(rollback428);
+
+describe("428 Missio serve form config", () => {
+  it("is migration 428 and has a rollback", () => {
+    expect(path.basename(path.join(root, "supabase/migrations/428_missio_serve_form_config.sql"))).toBe(
+      "428_missio_serve_form_config.sql"
+    );
+    expect(rollback428).toMatch(/Rollback for 428_missio_serve_form_config/);
+  });
+
+  it("does not seed a config row or sign-ups", () => {
+    expect(code428).not.toMatch(/\bINSERT\s+INTO\b/i);
+  });
+
+  it("enables RLS with Missio-org pastor write and no anon access", () => {
+    expect(code428).toMatch(/ALTER TABLE public\.missio_serve_form_config ENABLE ROW LEVEL SECURITY/);
+    expect(code428).toMatch(/ALTER TABLE public\.missio_serve_form_config FORCE ROW LEVEL SECURITY/);
+    expect(code428).toMatch(/REVOKE ALL ON TABLE public\.missio_serve_form_config FROM PUBLIC, anon, authenticated/);
+    expect(code428).toMatch(/GRANT SELECT, INSERT, UPDATE ON TABLE public\.missio_serve_form_config TO authenticated/);
+    expect(code428).toMatch(/has_org_role_id\(org_id, ARRAY\['pastor'\]\)/);
+    expect(code428).toMatch(/o\.slug = 'missio'/);
+    expect(code428).toMatch(/missio_serve_form_config_org_is_missio/);
+    expect(code428).toMatch(/EXECUTE FUNCTION public\.missio_serve_join_org_is_missio\(\)/);
+    expect(code428).not.toMatch(/is_admin\s*\(/);
+    expect(code428).not.toMatch(/TO anon\b/);
+  });
+
+  it("is re-runnable: drops new submission checks before adding them", () => {
+    expect(code428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_time_ids_len/);
+    expect(code428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_availability_ok/);
+    expect(code428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_experience_ok/);
+  });
+
+  it("keeps team ids as stable slugs and allows pastors to hide a team", () => {
+    expect(code428).toMatch(/missio_serve_form_teams_ok/);
+    expect(code428).toMatch(/\^\[a-z0-9\]\+\(-\[a-z0-9\]\+\)\*\$/);
+    expect(code428).toMatch(/hidden/);
+  });
+
+  it("sets an empty search_path on security definer functions", () => {
+    const functions = code428.split(/CREATE OR REPLACE FUNCTION/).slice(1);
+    expect(functions.length).toBeGreaterThanOrEqual(2);
+    for (const fn of functions) {
+      expect(fn).toMatch(/SET search_path = ''/);
+    }
+  });
+
+  it("rollback drops the config table and does not drop serve-join tables", () => {
+    expect(down428).toMatch(/DROP TABLE IF EXISTS public\.missio_serve_form_config/);
+    expect(down428).not.toMatch(/DROP TABLE IF EXISTS public\.missio_serve_submissions/);
+    expect(down428).not.toMatch(/DROP TABLE IF EXISTS public\.missio_serve_people/);
+  });
+
+  it("rollback is re-runnable: drops original submission checks before restoring them", () => {
+    expect(down428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_time_ids_check/);
+    expect(down428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_availability_check/);
+    expect(down428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_experience_check/);
+    expect(down428).toMatch(/DROP CONSTRAINT IF EXISTS missio_serve_submissions_house_shape/);
+  });
+});
