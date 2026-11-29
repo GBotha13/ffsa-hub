@@ -7,7 +7,7 @@
 // (no addresses, no links) and reported as skipped.
 // ============================================================
 
-import { feButton, feCoords, feDivider, feEsc, feEyebrow, feHeading, feList, feNotice, feParagraph, ffsaEmailDocument } from "@/lib/email/ffsa-chrome";
+import { FE, feButton, feCoords, feDivider, feEsc, feEyebrow, feHeading, feList, feNotice, feParagraph, ffsaEmailDocument } from "@/lib/email/ffsa-chrome";
 import { formatZar } from "./money";
 import { PDF_DOWNLOAD_LIMIT } from "./entitlements";
 import { appUrl, storeEmailsEnabled } from "./flags";
@@ -179,21 +179,110 @@ export function fulfilmentEmail(order: Pick<StoreOrder, "reference">, status: Fu
   return { subject: `Order ${order.reference}: ${fulfilmentLabel(status).toLowerCase()}`, html: doc(lines[status], body) };
 }
 
-export function mediaNoticeEmail(order: StoreOrder, items: StoreOrderItem[], adminUrl: string, extra?: string) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "27 Nov 2026, 16:40" in SAST (UTC+2 all year, no DST). Fixed format, so
+ *  it doesn't drift with the runtime's ICU data. Blank when missing or unparseable. */
+export function sastDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t + 2 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** One-line, header-safe text for a subject (no CR/LF, collapsed spaces). */
+function subjectText(s: string | null | undefined): string {
+  return String(s ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 80);
+}
+
+const cell = (html: string, align: "left" | "right" = "left", extra = "") =>
+  `<td valign="top" align="${align}" style="padding:10px 12px;border-bottom:1px solid ${FE.LINE};font-family:Arial,sans-serif;font-size:14px;color:${FE.BONE};text-align:${align};${extra}">${html}</td>`;
+
+/** Order lines as a Shopify-style table: item, qty, unit price, line total. All text escaped. */
+function orderLinesTable(items: StoreOrderItem[]): string {
+  const head = `<tr>${["Item", "Qty", "Price", "Total"]
+    .map((h, i) => cell(feEsc(h), i === 0 ? "left" : "right", `font-size:10px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${FE.YELLOW};`))
+    .join("")}</tr>`;
+  const rows = items
+    .map((i) => {
+      const unit = i.unit_price_cents ?? 0;
+      // Qty has its own column, so self lines drop itemLine's "× n".
+      const label = i.purpose === "self" ? `${i.title}${i.variant_label ? ` (${i.variant_label})` : ""}` : itemLine(i);
+      return `<tr>${cell(feEsc(label))}${cell(String(i.quantity), "right")}${cell(feEsc(formatZar(unit)), "right")}${cell(feEsc(formatZar(unit * i.quantity)), "right", `color:${FE.WHITE};`)}</tr>`;
+    })
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="${FE.SURFACE}" style="margin:4px 0 14px;border:1px solid ${FE.LINE};background:${FE.SURFACE};">${head}${rows}</table>`;
+}
+
+/** Subtotal / delivery / discount / total, right-aligned like a receipt. */
+function totalsTable(rows: Array<{ label: string; value: string; strong?: boolean }>): string {
+  const body = rows
+    .map((r) => {
+      const strong = r.strong ? `color:${FE.WHITE};font-weight:700;` : "";
+      return `<tr>${cell(feEsc(r.label), "left", strong)}${cell(feEsc(r.value), "right", strong)}</tr>`;
+    })
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px;">${body}</table>`;
+}
+
+/** A delivery address as display lines (plain text; escape before use). */
+export function addressLines(a: StoreOrder["delivery_address"]): string[] {
+  if (!a) return [];
+  return [a.line1, a.line2, [a.city, a.postal_code].filter(Boolean).join(" "), a.province].map((s) => (s ?? "").trim()).filter(Boolean);
+}
+
+/**
+ * Media's notice of a paid order, laid out like a Shopify order email:
+ * customer, when, lines with prices, totals, where it goes.
+ * Subject: "Store: ST-XXXXXX paid · <Buyer Name>" (falls back to the email,
+ * then to just "Store: ST-XXXXXX paid").
+ */
+export function mediaNoticeEmail(
+  order: StoreOrder,
+  items: StoreOrderItem[],
+  adminUrl: string,
+  extra?: string,
+  more: { couponCode?: string | null } = {}
+) {
+  const name = subjectText(order.buyer_name);
+  const who = name || subjectText(order.buyer_email);
+  const discount = order.discount_cents ?? 0;
+  const when = order.paid_at
+    ? { label: "Paid", value: sastDateTime(order.paid_at) }
+    : { label: "Placed (not paid yet)", value: sastDateTime(order.created_at) };
+  const address = order.fulfilment_method === "delivery" ? addressLines(order.delivery_address) : [];
+  const contact = [
+    order.buyer_email ? `<a href="mailto:${feEsc(order.buyer_email)}" style="color:${FE.YELLOW};">${feEsc(order.buyer_email)}</a>` : "",
+    order.buyer_phone ? feEsc(order.buyer_phone) : "",
+  ].filter(Boolean);
+
   const body = [
-    feEyebrow("Store"),
-    feHeading(`New paid order ${order.reference}`),
-    feList(items.map(itemLine)),
+    feEyebrow(`Store · Order ${order.reference}`),
+    feHeading(name ? `${name} paid for order ${order.reference}` : `New paid order ${order.reference}`),
     feCoords([
-      { label: "Total", value: formatZar(order.total_cents) },
-      ...((order.discount_cents ?? 0) > 0 ? [{ label: "Coupon discount", value: formatZar(order.discount_cents) }] : []),
+      { label: "Customer", value: name || "No name given" },
+      { label: when.label, value: when.value || "Unknown" },
       { label: "Paid by", value: paymentMethodLabel(order.payment_method) },
-      { label: "Fulfilment", value: order.fulfilment_method === "none" ? "Digital only" : order.fulfilment_method === "collect" ? "Collect at base" : "Delivery" },
     ]),
+    contact.length ? feParagraph(contact.join(" · ")) : "",
+    orderLinesTable(items),
+    totalsTable([
+      { label: "Subtotal", value: formatZar(order.subtotal_cents ?? 0) },
+      ...(order.fulfilment_method === "delivery" || (order.delivery_cents ?? 0) > 0 ? [{ label: "Delivery", value: formatZar(order.delivery_cents ?? 0) }] : []),
+      ...(discount > 0 ? [{ label: more.couponCode ? `Discount (${more.couponCode})` : "Coupon discount", value: `− ${formatZar(discount)}` }] : []),
+      { label: "Total", value: formatZar(order.total_cents), strong: true },
+    ]),
+    feCoords([{ label: "Fulfilment", value: order.fulfilment_method === "none" ? "Digital only" : order.fulfilment_method === "collect" ? "Collect at base" : "Delivery" }]),
+    address.length ? feNotice("Deliver to", [name, ...address].filter(Boolean).map(feEsc).join("<br>")) : "",
     extra ? feNotice("Check this", feEsc(extra)) : "",
     feButton(adminUrl, "Open the order"),
   ].join("");
-  return { subject: `Store: order ${order.reference} paid`, html: doc("A Store order was paid", body) };
+  return {
+    subject: who ? `Store: ${order.reference} paid · ${who}` : `Store: ${order.reference} paid`,
+    html: doc(`${order.reference} · ${formatZar(order.total_cents)}${name ? ` · ${name}` : ""}`, body),
+  };
 }
 
 export function purchasesEmail(orders: Array<{ reference: string; items: string[] }>, signInUrl: string, pdfs?: EmailPdfLink[]) {

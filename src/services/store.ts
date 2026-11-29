@@ -10,6 +10,7 @@
 import type { ProductRow } from "@/lib/store/catalogue";
 import type { SettlementPlan } from "@/lib/store/settle";
 import type { FulfilmentStatus, StoreOrder, StoreOrderItem, StoreProduct } from "@/lib/store/types";
+import { applyOrdersFilter, type OrdersFilter, type OrdersQuery } from "@/lib/store/admin-orders";
 
 type Client = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -231,6 +232,37 @@ export async function listOrders(supabase: Client, opts: { status?: string; limi
     .limit(opts.limit ?? 200);
   if (opts.status) q = q.eq("status", opts.status);
   return q;
+}
+
+/** One page of the admin orders list (same row shape as listOrders) plus
+ *  the exact total for the filter. Session client: RLS decides who sees it. */
+export async function listOrdersPage(supabase: Client, query: OrdersQuery) {
+  const start = (query.page - 1) * query.pageSize;
+  const q = supabase
+    .from("store_orders")
+    .select("*, store_order_items(id, title, variant_label, quantity, purpose, unit_price_cents), store_fulfilments(status, method)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+  const res = await applyOrdersFilter(q, query).range(start, start + query.pageSize - 1);
+  // Past the last page PostgREST answers 416 (PGRST103): an empty page, not an error.
+  if (res.error?.code === "PGRST103") {
+    const head = await applyOrdersFilter(supabase.from("store_orders").select("id", { count: "exact", head: true }), query);
+    return { data: [], error: head.error ?? null, count: head.count ?? 0 };
+  }
+  return { data: res.data, error: res.error, count: res.count as number | null };
+}
+
+/** Orders for the CSV export: lines with their gift/pack codes, the coupon
+ *  code and the parcel's tracking. Capped like before. */
+export async function listOrdersForExport(supabase: Client, filter: OrdersFilter, limit = 5000) {
+  const q = supabase
+    .from("store_orders")
+    .select(
+      "*, store_order_items(id, title, variant_label, quantity, purpose, unit_price_cents, store_codes(code, kind)), store_fulfilments(status, method, tracking), coupon:store_coupons!store_orders_coupon_id_fkey(code)"
+    )
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return applyOrdersFilter(q, filter);
 }
 
 /** A buyer's orders by user id or email. */
