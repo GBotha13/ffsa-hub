@@ -34,7 +34,6 @@ export const productInputSchema = z.object({
   subscription_months: z.number().int().min(1).max(36).optional().nullable(),
   allow_delivery: z.boolean().default(false),
   allow_collect: z.boolean().default(false),
-  delivery_fee_cents: z.number().int().min(0).max(1_000_000).default(0),
   is_preorder: z.boolean().default(false),
   preorder_ships_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   allow_gift: z.boolean().default(true),
@@ -59,7 +58,13 @@ export function kindIncludesPdf(k: ProductKind): boolean {
   return k === "bundle";
 }
 
-export type ProductRow = Omit<StoreProduct, "id" | "created_at" | "updated_at" | "currency">;
+/**
+ * The fee isn't a product field any more: delivery is one flat store-wide fee
+ * in store_settings (PATCH /api/store/admin/shipping), so saving a product
+ * never writes it. A new product still gets the leftover column default (0);
+ * the fee that counts is read by getShippingFeeCents.
+ */
+export type ProductRow = Omit<StoreProduct, "id" | "created_at" | "updated_at" | "currency" | "delivery_fee_cents">;
 
 export function normaliseProductInput(
   raw: unknown
@@ -93,11 +98,11 @@ export function normaliseProductInput(
       cover_image_url: p.cover_image_url || null,
       subscription_months: p.kind === "subscription" ? (p.subscription_months ?? 12) : null,
       ships,
-      // No delivery for now: everything that ships is collected at the base.
-      // The columns stay for old rows; new saves always write collect only.
-      allow_delivery: false,
+      // Everything that ships can be collected at the base (free). Delivery
+      // is opt-in per product (allow_delivery) and only for things that ship;
+      // the flat fee is store-wide, not set here.
+      allow_delivery: ships && p.allow_delivery,
       allow_collect: ships,
-      delivery_fee_cents: 0,
       is_preorder: ships && p.is_preorder,
       preorder_ships_on: ships && p.is_preorder ? (p.preorder_ships_on ?? null) : null,
       allow_gift: p.allow_gift,
