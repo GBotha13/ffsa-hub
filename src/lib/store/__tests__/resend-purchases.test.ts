@@ -83,7 +83,7 @@ describe("Resend my purchases — PDF download links", () => {
       ],
     };
     const { d, send } = deps({
-      findPaidOrders: async (email) => paid[email] ?? [],
+      findPaidOrders: async (email) => paid[email as keyof typeof paid] ?? [],
       listPdfProductIds: async () => ["prod-bundle"],
       makePdfLink: (productId, email, title) => ({ title, url: `https://hub.test/store/pdf?p=${productId}&v=${email}` }),
     });
