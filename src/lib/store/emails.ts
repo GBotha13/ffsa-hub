@@ -7,11 +7,16 @@
 // (no addresses, no links) and reported as skipped.
 // ============================================================
 
-import { feButton, feCoords, feEsc, feEyebrow, feHeading, feList, feNotice, feParagraph, ffsaEmailDocument } from "@/lib/email/ffsa-chrome";
+import { feButton, feCoords, feDivider, feEsc, feEyebrow, feHeading, feList, feNotice, feParagraph, ffsaEmailDocument } from "@/lib/email/ffsa-chrome";
 import { formatZar } from "./money";
-import { storeEmailsEnabled } from "./flags";
+import { PDF_DOWNLOAD_LIMIT } from "./entitlements";
+import { appUrl, storeEmailsEnabled } from "./flags";
 import { fulfilmentLabel } from "./settle";
 import type { FulfilmentStatus, StoreOrder, StoreOrderItem } from "./types";
+
+/** Public Store routes used in buyer emails. Built with appUrl(). */
+export const STORE_LIBRARY_PATH = "/store/library";
+export const STORE_HELP_EMAIL = "media@ffsouthafrica.com";
 
 export type StoreEmail = { to: string; subject: string; html: string; category: string; sourceId?: string | null };
 
@@ -56,7 +61,52 @@ function itemLine(i: Pick<StoreOrderItem, "title" | "variant_label" | "quantity"
   return i.quantity > 1 ? `${what} × ${i.quantity}` : what;
 }
 
-export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[], links: { library: string; orders: string }) {
+export type EmailPdfLink = { title: string; url: string };
+
+function pdfButtons(pdfs: EmailPdfLink[] | undefined): string {
+  if (!pdfs?.length) return "";
+  const many = pdfs.length > 1;
+  return [
+    ...pdfs.map((p) => feButton(p.url, many ? `Download your PDF — ${p.title}` : "Download your PDF")),
+    feParagraph(`This download link lasts 7 days and doesn't need you to sign in. It counts as one of your ${PDF_DOWNLOAD_LIMIT} PDF downloads.`),
+  ].join("");
+}
+
+
+function libraryUrl(explicit?: { library?: string }): string {
+  return explicit?.library ?? `${appUrl()}${STORE_LIBRARY_PATH}`;
+}
+
+/** Typable public address for My Library, shown in buyer emails. */
+export const STORE_LIBRARY_DISPLAY = "ffsahub.com/store/library";
+
+/**
+ * Shared "How to access your purchase later" block. Used by the order
+ * confirmation, gift, and resend-purchases emails. The library URL defaults
+ * to appUrl() + /store/library; confirmation passes the same library link
+ * already given to the buyer. Step 1's visible text is always the public
+ * ffsahub.com/store/library address.
+ */
+export function accessLaterSection(urls?: { library?: string }): string {
+  const library = libraryUrl(urls);
+  return [
+    feDivider(),
+    feEyebrow("How to access your purchase later"),
+    feParagraph(
+      `<strong>Step 1.</strong> Go to <a href="${feEsc(library)}">${feEsc(STORE_LIBRARY_DISPLAY)}</a> and sign in with this same email address. We'll email you a sign-in link; there's no password.`
+    ),
+    feParagraph("<strong>Step 2.</strong> Open My Library."),
+    feParagraph(
+      `<strong>Step 3.</strong> Read online, or download the PDF where it's included (up to ${PDF_DOWNLOAD_LIMIT} downloads).`
+    ),
+    feButton(library, "Open My Library"),
+    feParagraph(
+      `Need help? Reply to this email or write to <a href="mailto:${feEsc(STORE_HELP_EMAIL)}">${feEsc(STORE_HELP_EMAIL)}</a>.`
+    ),
+  ].join("");
+}
+
+export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[], links: { library: string; orders: string; pdfs?: EmailPdfLink[] }) {
   const readable = items.some((i) => i.purpose === "self");
   const packs = items.some((i) => i.purpose === "code_pack");
   const body = [
@@ -69,11 +119,12 @@ export function orderConfirmationEmail(order: StoreOrder, items: StoreOrderItem[
           ? `We've received ${formatZar(order.total_cents)} for your order, with ${formatZar(order.discount_cents)} off from your code.`
           : `We've received ${formatZar(order.total_cents)} for your order.`
     ),
+    pdfButtons(links.pdfs),
     feList(items.map(itemLine)),
-    readable ? feButton(links.library, "Open My Library") : "",
     packs ? feParagraph(`Your pack codes are on <a href="${feEsc(links.orders)}">your orders page</a>. Hand one to each reader.`) : "",
     order.fulfilment_method === "collect" ? feNotice("Collect at base", "We'll email you when your order is ready to collect. Collect it from reception at the base.") : "",
     order.fulfilment_method === "delivery" ? feNotice("Delivery", "We'll email you when it's on its way.") : "",
+    readable ? accessLaterSection({ library: links.library }) : "",
   ].join("");
   return { subject: `Your Fire & Fragrance order ${order.reference}`, html: doc("Your order is confirmed", body) };
 }
@@ -104,6 +155,7 @@ export function giftEmail(input: { fromName: string; title: string; code: string
     feParagraph(`Your gift code is <strong>${feEsc(input.code)}</strong>.`),
     feButton(input.redeemUrl, "Claim your gift"),
     feParagraph("You'll read it in your browser. There's nothing to install."),
+    accessLaterSection(),
   ].join("");
   return { subject: `${input.fromName} sent you ${input.title}`, html: doc("A gift from Fire & Fragrance", body) };
 }
@@ -144,13 +196,15 @@ export function mediaNoticeEmail(order: StoreOrder, items: StoreOrderItem[], adm
   return { subject: `Store: order ${order.reference} paid`, html: doc("A Store order was paid", body) };
 }
 
-export function purchasesEmail(orders: Array<{ reference: string; items: string[] }>, signInUrl: string) {
+export function purchasesEmail(orders: Array<{ reference: string; items: string[] }>, signInUrl: string, pdfs?: EmailPdfLink[]) {
   const body = [
     feEyebrow("Your purchases"),
     feHeading("Everything you've bought"),
+    pdfButtons(pdfs),
     ...orders.map((o) => feEyebrow(`Order ${o.reference}`) + feList(o.items)),
     feButton(signInUrl, "Open My Library"),
     feParagraph("This link signs you in and works once. It expires in an hour."),
+    accessLaterSection(),
   ].join("");
   return { subject: "Your Fire & Fragrance purchases", html: doc("Your purchases and a sign-in link", body) };
 }
