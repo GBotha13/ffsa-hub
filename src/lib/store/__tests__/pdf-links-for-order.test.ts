@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { pdfLinksForOrder } from "../fulfil";
+import { pdfLinksForOrder, readLinksForOrder } from "../fulfil";
 import type { StoreEntitlement, StoreOrderItem } from "../types";
 
 const item = (over: Partial<StoreOrderItem> = {}): StoreOrderItem => ({
@@ -61,5 +61,41 @@ describe("pdfLinksForOrder", () => {
     );
     expect(links).toHaveLength(1);
     expect(links[0].title).toBe("Example Print + Digital");
+  });
+});
+
+describe("readLinksForOrder", () => {
+  it("returns a My Library deep link for a self digital item with no PDF", () => {
+    const links = readLinksForOrder(
+      [item({ title: "Year-End Review 2026" })],
+      [ent({ includes_pdf: false })],
+      "Buyer@Example.org",
+      "https://hub.test"
+    );
+    expect(links).toEqual([
+      {
+        title: "Year-End Review 2026",
+        url: "https://hub.test/store/library/00000000-0000-4000-8000-000000000003",
+      },
+    ]);
+  });
+
+  it("includes a library link for Print + Digital as well as digital, and skips gifts and merch without an entitlement", () => {
+    const gift = item({ id: "item-g", purpose: "gift", title: "Gifted book" });
+    const merch = item({ id: "item-m", product_id: "tee", title: "Tee" });
+    const links = readLinksForOrder(
+      [item(), gift, merch, item({ id: "item-d", product_id: "digital-1", title: "Year-End Review 2026" })],
+      [
+        ent(),
+        ent({ id: "ent-g", order_item_id: "item-g", includes_pdf: false }),
+        ent({ id: "ent-d", order_item_id: "item-d", product_id: "digital-1", includes_pdf: false }),
+      ],
+      "buyer@example.org",
+      "https://hub.test"
+    );
+    expect(links).toEqual([
+      { title: "Example Print + Digital", url: "https://hub.test/store/library/00000000-0000-4000-8000-000000000003" },
+      { title: "Year-End Review 2026", url: "https://hub.test/store/library/digital-1" },
+    ]);
   });
 });
