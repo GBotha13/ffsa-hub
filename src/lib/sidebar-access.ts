@@ -102,7 +102,7 @@ export async function getSidebarAccess(
           .select("role_id, scope_type, scope_id, roles(name)")
           .eq("user_id", userId)
       ),
-      // Best-effort, in the same round trip: before migration 371 the
+      // Best-effort, in the same round trip: before migration 446 the
       // function doesn't exist, and a failure must not flag the menu.
       Promise.resolve()
         .then(() => supabase.rpc("legal_any_access"))

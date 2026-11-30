@@ -13,8 +13,12 @@ import { helperIdentity } from "@/lib/legal/helper/who";
 
 export const maxDuration = 300;
 
+const NOT_YOURS = "Only the person who started this task can stop it, run it again or remove it.";
+
 /**
- * POST { action } on one task:
+ * POST { action } on one task — the person who started it only. The
+ * database enforces the same (migration 450: the update policy, the guard
+ * trigger and its limits); the checks here give a clear answer first.
  *   run    — start a queued task (the chat's hand-offs), or run a stopped,
  *            failed or cancelled one again. Runs after the reply.
  *   cancel — stop it; the runner notices between steps.
@@ -29,19 +33,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: task, error } = await gate.supabase
     .from("legal_helper_tasks")
-    .select("id, status, heartbeat_at, created_at, created_by")
+    .select("id, status, heartbeat_at, created_at, queued_at, created_by")
     .eq("id", id)
     .single();
   if (error) return dbError(error);
+  if (task.created_by !== gate.userId) return NextResponse.json({ error: NOT_YOURS }, { status: 403 });
   const state = taskState(task as TaskRow, Date.now());
 
   if (action === "cancel") {
     if (!["queued", "running"].includes(task.status)) return bad("This task isn't running");
-    const { error: e } = await gate.supabase
+    const { data, error: e } = await gate.supabase
       .from("legal_helper_tasks")
-      .update({ status: "cancelled", progress: null, finished_at: new Date().toISOString() })
-      .eq("id", id);
+      .update({ status: "cancelled", progress: null })
+      .eq("id", id)
+      .eq("created_by", gate.userId)
+      .in("status", ["queued", "running"])
+      .select("id");
     if (e) return dbError(e);
+    if (!data?.length) return NextResponse.json({ error: "This task has already finished." }, { status: 409 });
     return NextResponse.json({ success: true });
   }
 
@@ -55,10 +64,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       task.status === "queued" ? runningLimitProblem(others, Date.now()) : taskLimitProblem(others, Date.now());
     if (limit) return NextResponse.json({ error: limit }, { status: 429 });
     if (task.status !== "queued") {
+      // The database clears the clock, counts the start and checks the limits.
       const { error: e } = await gate.supabase
         .from("legal_helper_tasks")
-        .update({ status: "queued", progress: null, error: null, finished_at: null, heartbeat_at: null })
-        .eq("id", id);
+        .update({ status: "queued", progress: null, error: null })
+        .eq("id", id)
+        .eq("created_by", gate.userId);
       if (e) return dbError(e);
     }
     const who = await helperIdentity(gate.supabase, gate.userId);
@@ -69,14 +80,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return bad("action must be run or cancel");
 }
 
-// DELETE — remove a finished task from the list (its drafts stay).
+// DELETE — remove one of your own finished tasks from the list (its drafts
+// stay). A task that is still working can't be removed (migration 450).
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) return bad("Bad task id");
   const gate = await legalGate();
   if (gate.error) return gate.error;
-  const { data, error } = await gate.supabase.from("legal_helper_tasks").delete().eq("id", id).select("id");
+  const { data, error } = await gate.supabase
+    .from("legal_helper_tasks")
+    .delete()
+    .eq("id", id)
+    .eq("created_by", gate.userId)
+    .select("id");
   if (error) return dbError(error);
-  if (!data?.length) return NextResponse.json({ error: "Not found, or not yours to remove" }, { status: 404 });
+  if (!data?.length) {
+    return NextResponse.json({ error: "Not found, still working, or not yours to remove" }, { status: 404 });
+  }
   return NextResponse.json({ success: true });
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { bad, dbError, isUuid, legalGate } from "@/lib/legal/api";
+import { bad, dbError, isUuid, legalGate, readJson } from "@/lib/legal/api";
 import { renderDraftPdf } from "@/lib/legal/draft-pdf";
 import {
   LEGAL_BUCKET,
@@ -15,21 +15,29 @@ import {
 export const maxDuration = 60;
 
 /**
- * POST — the legal officer approves a draft. Order:
+ * POST { updated_at } — the legal officer approves a draft. `updated_at` is
+ * the version she read: if the draft changed since (a helper task saved over
+ * it, or someone edited it), nothing is approved and she is asked to read it
+ * again. Order:
  *   1. the draft is read as the user, and the user must be the OWNER;
  *   2. the approved version is rendered to PDF and stored at
  *      <folder id>/<file id>.pdf, and its legal_files row is added AS THE
  *      USER (filed under the draft's document, if it has one);
  *   3. the draft is marked approved with that file, AS THE USER — the
- *      trigger in migration 374 checks the owner again and stamps who and
+ *      trigger in migration 449 checks the owner again and stamps who and
  *      when. If this fails, the file is removed again.
  */
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+const CHANGED = "This draft changed after you opened it. Read it again, then approve.";
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) return bad("Bad draft id");
   const gate = await legalGate();
   if (gate.error) return gate.error;
   const { supabase, userId } = gate;
+  const body = await readJson(request);
+  const seen = typeof body?.updated_at === "string" ? body.updated_at : null;
+  if (!seen) return bad("Say which version you read (updated_at)");
 
   const [{ data: draft, error: readError }, { data: owner }] = await Promise.all([
     getLegalDraft(supabase, id),
@@ -38,6 +46,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (readError) return dbError(readError);
   if (owner !== true) return NextResponse.json({ error: "Only the legal officer can approve a draft" }, { status: 403 });
   if (draft.status === "approved") return bad("This draft is already approved");
+  if (Date.parse(draft.updated_at) !== Date.parse(seen)) return NextResponse.json({ error: CHANGED }, { status: 409 });
   if (!draft.body.trim() && (!Array.isArray(draft.fields) || draft.fields.length === 0)) return bad("This draft is empty");
 
   const { data: me } = await supabase.from("users").select("first_name, last_name").eq("id", userId).maybeSingle();
@@ -88,14 +97,18 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     return dbError(fileError);
   }
 
-  const { data: approved, error: approveError } = await updateLegalDraft(supabase, id, {
-    status: "approved",
-    final_file_id: fileId,
-    sent_back_note: null,
-  });
+  // Only the version that was read and rendered: if it changed in the
+  // meantime, no row matches and nothing is approved.
+  const { data: approved, error: approveError } = await updateLegalDraft(
+    supabase,
+    id,
+    { status: "approved", final_file_id: fileId, sent_back_note: null },
+    { expectedUpdatedAt: draft.updated_at }
+  );
   if (approveError) {
     await deleteLegalFile(supabase, fileId);
     await admin.storage.from(LEGAL_BUCKET).remove([path]);
+    if (approveError.code === "PGRST116") return NextResponse.json({ error: CHANGED }, { status: 409 });
     return dbError(approveError);
   }
   return NextResponse.json({ success: true, draft: approved, file_id: fileId });

@@ -31,7 +31,7 @@ export type DashboardContext = {
   // managers, leadership_team and admins. Same predicate the page guard uses,
   // so the dashboard cannot offer a module the page will refuse.
   hasBookingsAccess: boolean;
-  // On the Legal → Documents access list (migration 371). Never a role:
+  // On the Legal → Documents access list (migration 446). Never a role:
   // super admins are not on it unless named.
   hasLegalAccess: boolean;
 };
@@ -49,7 +49,7 @@ export async function buildDashboardContext(
       isPrayerRoomStaff(supabase, userId),
       getVehicleAccess(supabase, userId),
       hasModuleAccess(supabase, userId, "bookings"),
-      // Best-effort: before migration 371 the function doesn't exist.
+      // Best-effort: before migration 446 the function doesn't exist.
       Promise.resolve()
         .then(() => supabase.rpc("legal_any_access"))
         .then((r) => !r.error && r.data === true)

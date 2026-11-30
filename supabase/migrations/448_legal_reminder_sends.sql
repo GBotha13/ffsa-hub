@@ -1,6 +1,6 @@
--- DO NOT APPLY until Jack says so. Needs 370–372 first.
+-- DO NOT APPLY until Jack says so. Needs 445–447 first.
 -- ============================================================
--- FFSA Hub — Migration 373: Legal → Documents (reminder send log)
+-- FFSA Hub — Migration 448: Legal → Documents (reminder send log)
 -- ============================================================
 -- Step 4 of 4. The 07:00 cron (/api/cron/legal-reminders) claims the day
 -- here BEFORE it sends, so a retried or doubled cron run never emails
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS public.legal_reminder_sends (
 );
 
 ALTER TABLE public.legal_reminder_sends ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_reminder_sends FORCE ROW LEVEL SECURITY;  -- see 446
 
 REVOKE ALL ON TABLE public.legal_reminder_sends FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.legal_reminder_sends TO service_role;

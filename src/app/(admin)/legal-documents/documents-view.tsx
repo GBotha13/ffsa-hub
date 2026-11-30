@@ -83,6 +83,7 @@ export function DocumentsView({
   drafts,
   tasks,
   isOwner,
+  userId,
   initialDraftId,
   today,
 }: {
@@ -95,6 +96,8 @@ export function DocumentsView({
   drafts: DraftRow[];
   tasks: TaskRow[];
   isOwner: boolean;
+  /** The signed-in person: only their own background tasks get controls. */
+  userId: string;
   initialDraftId: string | null;
   today: string;
 }) {
@@ -203,7 +206,7 @@ export function DocumentsView({
     <div className="ffsa-screen">
       <Masthead
         context="Legal · FFSA and personal papers"
-        title="Documents"
+        title="Legal papers"
         actions={
           <>
             <MastheadButton tone="outline" onClick={() => setOpen({ kind: "folder", id: null })}>New folder</MastheadButton>
@@ -357,7 +360,7 @@ export function DocumentsView({
           <div className="mb-6">
             <SectionBar title="Helper tasks" meta={`${tasks.filter((t) => t.status === "running" || t.status === "queued").length} working`} />
             <div className="px-5 md:px-0">
-              <TaskList tasks={tasks} onOpenDraft={showDraft} />
+              <TaskList tasks={tasks} onOpenDraft={showDraft} userId={userId} people={people} />
             </div>
           </div>
         )}
@@ -491,6 +494,7 @@ export function DocumentsView({
             messages={helperMessages}
             setMessages={setHelperMessages}
             tasks={tasks}
+            userId={userId}
             onOpenDraft={showDraft}
             speaker={speaker}
             readAloud={readAloud}
@@ -611,11 +615,15 @@ function AppList({
                   <span className="block truncate font-mono text-[10px] tracking-[0.06em] text-[color:var(--text-tertiary)]">
                     {a.folderName}
                     {a.responsible_id && nameOf.get(a.responsible_id) ? ` · ${nameOf.get(a.responsible_id)}` : ""}
-                    <span className="md:hidden">
-                      {a.lodge_by && !a.submitted_on ? ` · lodge by ${formatDate(a.lodge_by)}` : ""}
-                      {a.steps.length ? ` · ${done}/${a.steps.length}` : ""}
-                    </span>
                   </span>
+                  {/* Phone: the date gets its own line, so it is never cut off. */}
+                  {((a.lodge_by && !a.submitted_on) || a.steps.length > 0) && (
+                    <span className="block font-mono text-[10px] tracking-[0.06em] text-[color:var(--text-secondary)] md:hidden">
+                      {a.lodge_by && !a.submitted_on ? `Lodge by ${formatDate(a.lodge_by)}` : ""}
+                      {a.lodge_by && !a.submitted_on && a.steps.length ? " · " : ""}
+                      {a.steps.length ? `${done} of ${a.steps.length} steps` : ""}
+                    </span>
+                  )}
                 </span>
                 <span className="shrink-0 md:hidden">
                   <StatusPill tone={APPLICATION_TONE[a.state]}>{APPLICATION_STATE_LABEL[a.state]}</StatusPill>

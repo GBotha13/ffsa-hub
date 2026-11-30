@@ -1,14 +1,13 @@
 -- DO NOT APPLY until Jack says so.
 -- ============================================================
--- FFSA Hub — Migration 372: Legal → Documents (seed)
+-- FFSA Hub — Migration 447: Legal → Documents (seed)
 -- ============================================================
 -- 1. A DRAFT list of document types. Every row is is_confirmed = false
 --    and has no fixed validity unless it is well known: the legal officer
 --    confirms or corrects each one in the app. Nothing here is a legal
 --    deadline.
--- 2. The access list: the legal officer (owner) and two reviewers while
---    the module is built and tested. Remove the reviewer rows before
---    go-live (see docs/legal-documents.md).
+-- 2. The access list: the legal officer (owner) only. Anyone else is
+--    added later, one row at a time, when Jack decides.
 -- 3. Two starting folders.
 --
 -- No personal data: no names, numbers or dates of any document. Users are
@@ -49,9 +48,7 @@ ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.legal_access (user_id, access_role, note)
 SELECT v.user_id, v.access_role, v.note
   FROM (VALUES
-    ('33b75686-f0f5-4922-93ae-3b52250356e5'::uuid, 'owner',    'Legal officer'),
-    ('5fdf31ec-4183-4dec-8ef1-09a3230b44da'::uuid, 'reviewer', 'Build and test. Remove before go-live.'),
-    ('26d4b510-0779-41bc-977d-4b2796fe4852'::uuid, 'reviewer', 'Build and test. Remove before go-live.')
+    ('33b75686-f0f5-4922-93ae-3b52250356e5'::uuid, 'owner', 'Legal officer')
   ) AS v(user_id, access_role, note)
   JOIN public.users u ON u.id = v.user_id
  WHERE NOT EXISTS (
@@ -74,6 +71,6 @@ SELECT v.name, v.kind, v.description, v.sort_order
 -- Validation (run after applying)
 -- ------------------------------------------------------------
 --   SELECT count(*) FROM public.legal_document_types;               -- 17
---   SELECT access_role, count(*) FROM public.legal_access GROUP BY 1; -- owner 1, reviewer 2
+--   SELECT access_role, count(*) FROM public.legal_access GROUP BY 1; -- owner 1
 --   SELECT name, kind FROM public.legal_folders ORDER BY sort_order;  -- 2 rows
 -- ============================================================

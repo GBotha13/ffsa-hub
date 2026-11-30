@@ -1,5 +1,10 @@
-// What state a background task is really in (migration 375). Pure and
+// What state a background task is really in (migration 450). Pure and
 // browser-safe: the screens import this; the runner is in tasks.ts.
+//
+// The DATABASE enforces the clock and the limits (legal_task_active and
+// the guard trigger in 450), under a lock, counting every start. These
+// copies only let the app explain a refusal before it asks; if one
+// disagrees, the database wins. Change a number here, change it there.
 
 /** A running task with no heartbeat for this long has stopped. */
 export const STALE_MS = 6 * 60 * 1000;
@@ -17,6 +22,8 @@ export type TaskRow = {
   error: string | null;
   attempts: number;
   created_by: string;
+  /** When it was last queued (set by the database). */
+  queued_at?: string | null;
   started_at: string | null;
   heartbeat_at: string | null;
   finished_at: string | null;
@@ -25,10 +32,14 @@ export type TaskRow = {
 
 export type TaskState = "waiting" | "not_started" | "working" | "stalled" | "done" | "failed" | "cancelled";
 
-export function taskState(t: Pick<TaskRow, "status" | "heartbeat_at" | "created_at">, now: number): TaskState {
-  if (t.status === "queued") return now - Date.parse(t.created_at) > QUEUE_WAIT_MS ? "not_started" : "waiting";
+export function taskState(
+  t: Pick<TaskRow, "status" | "heartbeat_at" | "created_at" | "queued_at">,
+  now: number
+): TaskState {
+  const queued = Date.parse(t.queued_at ?? t.created_at);
+  if (t.status === "queued") return now - queued > QUEUE_WAIT_MS ? "not_started" : "waiting";
   if (t.status === "running") {
-    const beat = Date.parse(t.heartbeat_at ?? t.created_at);
+    const beat = t.heartbeat_at ? Date.parse(t.heartbeat_at) : queued;
     return now - beat > STALE_MS ? "stalled" : "working";
   }
   return t.status;
@@ -38,7 +49,7 @@ export function taskState(t: Pick<TaskRow, "status" | "heartbeat_at" | "created_
 export const MAX_RUNNING_TASKS = 2;
 export const MAX_TASKS_PER_DAY = 15;
 
-type Recent = Pick<TaskRow, "status" | "heartbeat_at" | "created_at">;
+type Recent = Pick<TaskRow, "status" | "heartbeat_at" | "created_at" | "queued_at">;
 
 /** Room to run one more? `others` = this person's recent tasks, not counting the one starting. */
 export function runningLimitProblem(others: Recent[], now: number): string | null {

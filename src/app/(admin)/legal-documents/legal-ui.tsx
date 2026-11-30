@@ -289,7 +289,7 @@ export function Button({
         "inline-flex min-h-11 shrink-0 items-center justify-center border px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-50",
         tone === "solid" && "border-ink bg-ink text-white hover:bg-[#262622]",
         tone === "outline" && "border-ink bg-white text-ink hover:bg-bone",
-        tone === "danger" && "border-destructive bg-white text-destructive hover:bg-[#FBEDEC]"
+        tone === "danger" && "border-destructive bg-white text-destructive hover:bg-bone-2"
       )}
     >
       {children}
@@ -321,7 +321,7 @@ export function DrawerSection({
 export function ErrorLine({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="border-l-2 border-destructive bg-[#FBEDEC] px-3 py-2 text-[13px] text-destructive">
+    <p role="alert" className="border-l-2 border-destructive bg-bone-2 px-3 py-2 text-[13px] text-destructive">
       {message}
     </p>
   );

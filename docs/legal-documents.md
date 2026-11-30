@@ -5,7 +5,7 @@ officer's own papers: what we hold, what it says, when it runs out, and what
 is being applied for. Built for the legal officer (Coreen). Reminders by email
 and on the Hub dashboard.
 
-Status: **steps 1–6 written, not applied.** Migrations 370–375 are drafts.
+Status: **steps 1–6 written, not applied.** Migrations 445–450 are drafts.
 Do not run them until Jack says so. Until they are applied the page sends
 everyone to the dashboard and the menu entry stays hidden.
 
@@ -21,15 +21,13 @@ A short, named access list (`legal_access`), and nothing else.
 | Who | Why | Until |
 | --- | --- | --- |
 | Coreen (owner) | It is her module | — |
-| Gideon (reviewer) | Building and testing | Go-live |
-| Jack (reviewer) | Building and testing | Go-live |
 
 - **No role gets in.** `is_admin()`, `super_admin` and `legal_admin` appear in
   no policy. Coreen is a super admin herself, so a role-based rule would let
   every other super admin in. Same hard wall as the Missio tables (329).
-- Reviewers have the same rights as the owner while we build, so they can
-  correct what they find. Coreen has agreed to this, personal papers included.
-- **Before go-live:** delete the two reviewer rows (or set `ends_on`).
+- The seed (447) adds only the owner. Anyone else (a reviewer, a helper for
+  one folder) is added later, one row at a time, when Jack decides
+  (review, 30 Nov 2026).
 - Only the service role can change the access list in step 1. Coreen
   managing helpers herself (per folder, view or edit, with an end date) is a
   later step; the table already has room for it.
@@ -67,8 +65,8 @@ A short, named access list (`legal_access`), and nothing else.
 
 ## Steps
 
-1. **Data layer** — migrations 370 (schema), 371 (RLS, grants, bucket),
-   372 (draft types, the access list, starter folders); `src/services/legal-documents.ts`.
+1. **Data layer** — migrations 445 (schema), 446 (RLS, grants, bucket),
+   447 (draft types, the access list, starter folders); `src/services/legal-documents.ts`.
 2. **Screens** — done. One page with four tabs (Needs attention,
    Documents, Applications, Folders) and the 470 px drawer for a document
    (details, scans, applications, history), an application (checklist,
@@ -118,14 +116,14 @@ A short, named access list (`legal_access`), and nothing else.
    - Nothing when there is nothing open and nothing dated; archived
      folders are quiet.
    Titles and dates only — no reference numbers, holders or notes. The day
-   is claimed in `legal_reminder_sends` (migration 373) before sending.
+   is claimed in `legal_reminder_sends` (migration 448) before sending.
    **Preview:** Needs attention → *Preview today's email*
    (`/api/legal/reminder-preview?date=YYYY-MM-DD` to try another day).
    **Dashboard:** a *Legal papers* card for people on the access list —
    not a band, because the dashboard's one band is staff approvals.
    Rules: `src/lib/legal/reminders.ts` (tested).
 
-5. **Legal helper and drafts** — done. Migration 374.
+5. **Legal helper and drafts** — done. Migration 449.
    - **Ask the helper** (masthead) opens a chat on Claude Opus 5.5. It
      reads documents, scan text, applications and drafts, and can save
      or update a **draft** — nothing else. No approve, send or delete tool
@@ -140,9 +138,14 @@ A short, named access list (`legal_access`), and nothing else.
      to; the legal officer can change it before approving.
    - **Approval:** the Drafts tab. Only the OWNER (legal officer) can
      approve or send back; reviewers can draft and edit. The rule is in
-     the database (trigger in 374): nothing starts approved, only the
+     the database (trigger in 449): nothing starts approved, only the
      owner's own session can approve (not the service role), an approval
      must name its PDF, and an approved draft never changes or goes away.
+     Deleting the person who wrote it, or the document it is about, still
+     works: the link is let go and the approved text stays. Its PDF can't
+     be deleted. Approval is of the version she read: if the draft changed
+     after she opened it, nothing is approved and she's asked to read it
+     again (`updated_at`, 30 Nov 2026).
      Approving renders a PDF (`src/lib/legal/draft-pdf.tsx`), files it in
      the folder under the document, and records who and when.
    - **Privacy:** the chat is not stored (unlike the Hub assistant, which
@@ -152,7 +155,7 @@ A short, named access list (`legal_access`), and nothing else.
      form or portal is still done by hand.
 
 6. **Voice and background work** — done (night of 18 Nov 2026, not pushed).
-   Migration 375.
+   Migration 450.
    - **Talk** (microphone) in the helper: speak a question; it's sent when
      you stop. **Reading aloud** reads answers out, kept short and spoken
      naturally (dates in words, no symbols or ids; long answers say "the
@@ -173,8 +176,19 @@ A short, named access list (`legal_access`), and nothing else.
      *Helper tasks* (Drafts tab); **Stop** cancels between steps; a task
      with no heartbeat for 6 minutes shows as stopped and can be run again.
      With reading aloud on, the page says when a task finishes.
-   - **Spending guard:** at most 2 tasks working at once and 15 a day per
-     person (`task-state.ts`). The chat itself has no daily cap yet.
+   - **Spending guard, in the database** (450, Jack's review 30 Nov 2026):
+     at most 2 tasks working at once and 15 starts a day per person; a
+     run-again is a start. Every start goes in a log nobody can edit, so
+     removing old tasks doesn't reset the count, and the check takes a
+     per-person lock, so two requests at once can't both get in.
+     `task-state.ts` only explains a refusal before asking.
+   - **The chat is capped too:** 60 questions a day per person
+     (`legal_helper_count_chat`). Only the number is kept, never the words.
+   - **A task belongs to whoever started it.** Everyone on the list sees
+     every task (the owner sees what was asked of the helper), but only the
+     person who started one can stop it, run it again or remove it, and
+     only once it has stopped working. Its owner, title, request and times
+     can't be changed; the database stamps the times.
    - A task can't start more tasks. Tasks are stored (they must be, to run
      unattended) behind the same wall: whole-module members only.
 

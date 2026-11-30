@@ -5,7 +5,7 @@ import { updateLegalApplication, type LegalApplicationInput } from "@/services/l
 
 // PATCH — change fields or move it along. Closing (approved / refused /
 // withdrawn) stamps today's date unless one is given; reopening clears it,
-// matching CHECK legal_applications_closed in 370.
+// matching CHECK legal_applications_closed in 445.
 export const PATCH = withBadField(
   async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
     const { id } = await params;

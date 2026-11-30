@@ -7,7 +7,7 @@
 // signing a file URL, and only after getLegalFile() returned the row as
 // the user.
 //
-// Tables arrive in migrations 370–372; regenerate src/types/database.ts
+// Tables arrive in migrations 445–447; regenerate src/types/database.ts
 // after applying them and swap `any` for the generated types.
 
 import { CLOSED_APPLICATION_STATUSES } from "@/lib/legal/status";
@@ -188,7 +188,7 @@ export async function getLegalFile(supabase: Client, id: string) {
   return supabase.from("legal_files").select(`${FILE_SELECT}, extracted_text`).eq("id", id).single();
 }
 
-/** The path a new file must have (CHECK legal_files_path in 370). */
+/** The path a new file must have (CHECK legal_files_path in 445). */
 export function legalFilePath(folderId: string, fileId: string, ext: string) {
   const clean = ext.toLowerCase().replace(/^\./, "");
   if (!/^[a-z0-9]{2,5}$/.test(clean)) throw new Error(`Bad file extension: ${ext}`);
@@ -328,7 +328,7 @@ export async function deleteLegalApplicationStep(supabase: Client, id: string) {
 }
 
 // ────────────────────────────────────────────────────────────
-// DRAFTS (migration 374) — only the owner can approve; the DB enforces it
+// DRAFTS (migration 449) — only the owner can approve; the DB enforces it
 // ────────────────────────────────────────────────────────────
 
 export const DRAFT_SELECT =
@@ -342,8 +342,16 @@ export async function getLegalDraft(supabase: Client, id: string) {
   return supabase.from("legal_drafts").select(DRAFT_SELECT).eq("id", id).single();
 }
 
-export async function updateLegalDraft(supabase: Client, id: string, data: Record<string, unknown>) {
-  return supabase.from("legal_drafts").update(data).eq("id", id).select(DRAFT_SELECT).single();
+/** expectedUpdatedAt: change it only if it is still that version (no row = it changed). */
+export async function updateLegalDraft(
+  supabase: Client,
+  id: string,
+  data: Record<string, unknown>,
+  options?: { expectedUpdatedAt?: string }
+) {
+  let query = supabase.from("legal_drafts").update(data).eq("id", id);
+  if (options?.expectedUpdatedAt) query = query.eq("updated_at", options.expectedUpdatedAt);
+  return query.select(DRAFT_SELECT).single();
 }
 
 export async function deleteLegalDraft(supabase: Client, id: string) {
@@ -356,11 +364,11 @@ export async function isLegalOwner(supabase: Client) {
 }
 
 // ────────────────────────────────────────────────────────────
-// HELPER BACKGROUND TASKS (migration 375)
+// HELPER BACKGROUND TASKS (migration 450)
 // ────────────────────────────────────────────────────────────
 
 export const TASK_SELECT =
-  "id, title, request, status, progress, result, draft_ids, error, attempts, created_by, started_at, heartbeat_at, finished_at, created_at";
+  "id, title, request, status, progress, result, draft_ids, error, attempts, created_by, queued_at, started_at, heartbeat_at, finished_at, created_at";
 
 export async function getLegalHelperTasks(supabase: Client, limit = 30) {
   return supabase.from("legal_helper_tasks").select(TASK_SELECT).order("created_at", { ascending: false }).limit(limit);

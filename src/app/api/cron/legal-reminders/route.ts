@@ -22,7 +22,7 @@ export const maxDuration = 60;
 // OFF BY DEFAULT. Sends only when switched on: VERCEL_ENV=production,
 // preview writes not disabled, AND LEGAL_REMINDERS_ACTIVE=1. Until then (and
 // anywhere else) it builds the email and reports what it would have done. The day is claimed in
-// legal_reminder_sends (migration 373) BEFORE anything is sent, so a
+// legal_reminder_sends (migration 448) BEFORE anything is sent, so a
 // doubled run never emails twice.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

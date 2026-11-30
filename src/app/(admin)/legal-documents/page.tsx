@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 // Legal → Documents. Plan: docs/legal-documents.md.
 //
-// The gate is the legal_access list (migration 371), not a role: every
+// The gate is the legal_access list (migration 446), not a role: every
 // read below runs as the user, so RLS decides what comes back. The only
 // service-role read is the names of the people on that list, for the
 // "Responsible" picker.
@@ -49,10 +49,10 @@ export default async function LegalDocumentsPage({
     getLegalFiles(supabase),
     getLegalApplications(supabase),
     getLegalAccessList(supabase),
-    // Before migration 374 the drafts table doesn't exist: show none.
+    // Before migration 449 the drafts table doesn't exist: show none.
     getLegalDrafts(supabase),
     isLegalOwner(supabase),
-    // Before migration 375 the tasks table doesn't exist: show none.
+    // Before migration 450 the tasks table doesn't exist: show none.
     getLegalHelperTasks(supabase),
   ]);
   const failed = [folders, types, documents, files, applications].find((r) => r.error);
@@ -86,6 +86,7 @@ export default async function LegalDocumentsPage({
       drafts={(drafts.error ? [] : drafts.data ?? []) as DraftRow[]}
       tasks={(tasks.error ? [] : tasks.data ?? []) as TaskRow[]}
       isOwner={owner.data === true}
+      userId={user.id}
       initialDraftId={typeof openDraftId === "string" ? openDraftId : null}
       today={todayInSA()}
     />

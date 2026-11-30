@@ -17,7 +17,7 @@ function parseFields(v: unknown): Field[] {
 /**
  * PATCH — edit a draft (title, body, fields, notes, where it is filed), or
  * send it back ({ send_back: "note" }, owner only). Approving is NOT here:
- * see ./approve. An approved draft can't change (migration 374).
+ * see ./approve. An approved draft can't change (migration 449).
  */
 export const PATCH = withBadField(
   async (request: Request, { params }: { params: Promise<{ id: string }> }) => {

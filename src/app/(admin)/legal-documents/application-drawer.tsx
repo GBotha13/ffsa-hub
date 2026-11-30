@@ -300,7 +300,7 @@ function Checklist({ app, today, onChanged }: { app: AppRow; today: string; onCh
                     checked={checked}
                     disabled={busy === s.id}
                     onChange={(e) => toggle(s.id, e.target.checked)}
-                    className="h-5 w-5 shrink-0 accent-[#0A0A0A]"
+                    className="h-5 w-5 shrink-0 accent-ink"
                   />
                   <span className={cn("min-w-0 text-[14px] text-ink", TEXT_RESET, checked && "text-[color:var(--text-tertiary)] line-through")}>
                     {s.label}

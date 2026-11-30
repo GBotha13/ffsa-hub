@@ -81,7 +81,7 @@ export const WIDGET_REGISTRY: WidgetDef[] = [
     key: "legal-documents",
     title: "Legal papers",
     description:
-      "FFSA's legal papers and the legal officer's own: what has expired, what needs renewing, and applications that are due. Only for people on the Documents access list.",
+      "FFSA's legal papers and the legal officer's own: what has expired, what needs renewing, and applications that are due. Only for people on the Legal papers access list.",
     category: "Overview",
     defaultOrder: 14,
     fullWidth: false,

@@ -248,7 +248,9 @@ export const SYSTEM_MODULES: ModuleDefinition[] = [
   {
     // Shown only to people on the legal_access list (see ACCESS_LIST_MODULES).
     id: "legal-documents",
-    label: "Documents",
+    // Not just "Documents" (Jack's review, 30 Nov 2026): it sits beside
+    // other modules that also hold documents.
+    label: "Legal papers",
     href: "/legal-documents",
     icon: FileText,
     description: "Legal papers, expiry dates and applications",
@@ -347,7 +349,7 @@ export const ROLE_ONLY_MODULES: Record<string, string> = {
  * them — super_admin included — and getSidebarAccess adds the id to
  * permittedModules only for people on the list. Legal → Documents holds
  * the legal officer's own papers and she is herself a super admin, so a
- * role rule would show it to every admin (migration 371).
+ * role rule would show it to every admin (migration 446).
  */
 export const ACCESS_LIST_MODULES = new Set(["legal-documents"]);
 

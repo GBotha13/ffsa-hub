@@ -1,7 +1,7 @@
 // The legal helper's tools. Server-only.
 //
 // Every tool runs through the SIGNED-IN PERSON'S Supabase client, so RLS
-// (migrations 371, 374) decides what it can see and change — the helper
+// (migrations 446, 449) decides what it can see and change — the helper
 // can never reach a paper its user couldn't open on the page.
 //
 // It can READ documents, scans, applications and drafts, and it can SAVE
@@ -315,7 +315,7 @@ export async function executeLegalTool(
         .maybeSingle();
       if (!data) return { output: { error: "No scan with that id is visible to you." } };
       if (data.extraction_status !== "done") {
-        return { output: { error: "This scan hasn't been read yet. Ask the legal officer to press Read on it in Documents." } };
+        return { output: { error: "This scan hasn't been read yet. Ask the legal officer to press Read on it in Legal papers." } };
       }
       return {
         output: {
@@ -370,7 +370,7 @@ export async function executeLegalTool(
         .single();
       if (error) return { output: { error: `Could not save: ${error.message}` } };
       return {
-        output: { saved: true, draft_id: data.id, status: "awaiting approval", where: "Documents → Drafts" },
+        output: { saved: true, draft_id: data.id, status: "awaiting approval", where: "Legal papers → Drafts" },
         draft: { id: data.id, title: data.title },
       };
     }
@@ -432,7 +432,7 @@ export async function executeLegalTool(
         .single();
       if (error) return { output: { error: `Could not start it: ${error.message}` } };
       return {
-        output: { started: true, task_id: data.id, where: "Documents → Drafts, under Helper tasks" },
+        output: { started: true, task_id: data.id, where: "Legal papers → Drafts, under Helper tasks" },
         task: { id: data.id, title: data.title },
       };
     }

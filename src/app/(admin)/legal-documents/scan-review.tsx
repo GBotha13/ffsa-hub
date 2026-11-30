@@ -183,14 +183,14 @@ export function ScanReviewPanel({
         <>
           <DrawerSection title="What it is">
             {r.is_legible === false && (
-              <p className="mb-3 border-l-2 border-destructive bg-[#FBEDEC] px-3 py-2 text-[13px] text-destructive">
+              <p className="mb-3 border-l-2 border-destructive bg-bone-2 px-3 py-2 text-[13px] text-destructive">
                 The scan is hard to read. Check every value against the paper, or scan it again.
               </p>
             )}
             {r.document_kind && <p className="mb-1 text-[15px] font-semibold">{r.document_kind}</p>}
             {r.summary && <p className="text-[14px] text-[color:var(--text-secondary)]">{r.summary}</p>}
             {(r.things_to_watch?.length ?? 0) > 0 && (
-              <div className="mt-4 border-l-2 border-amber-border bg-[#FBF5E3] px-4 py-3">
+              <div className="mt-4 border-l-2 border-amber-border bg-yellow-dim px-4 py-3">
                 <div className="mono-label mb-2 !text-amber">Things to watch</div>
                 <ul className="list-disc space-y-1 pl-4 text-[13.5px]">
                   {r.things_to_watch!.map((t, i) => (
@@ -216,7 +216,7 @@ export function ScanReviewPanel({
                         aria-label={`Use ${FIELD_LABEL[k]}`}
                         checked={!!ticked[k]}
                         onChange={(e) => setTicked((t) => ({ ...t, [k]: e.target.checked }))}
-                        className="mt-3 h-5 w-5 shrink-0 accent-[#0A0A0A]"
+                        className="mt-3 h-5 w-5 shrink-0 accent-ink"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -283,7 +283,7 @@ export function ScanReviewPanel({
                 type="checkbox"
                 checked={addNotes}
                 onChange={(e) => setAddNotes(e.target.checked)}
-                className="h-5 w-5 shrink-0 accent-[#0A0A0A]"
+                className="h-5 w-5 shrink-0 accent-ink"
               />
               <span className={cn("text-[14px] text-ink", TEXT_RESET)}>Add the summary and things to watch to the notes</span>
             </label>

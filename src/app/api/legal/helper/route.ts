@@ -13,7 +13,8 @@
  * its own.
  *
  * Privacy: the conversation is NOT stored (unlike the Hub assistant, which
- * logs to ai_assistant_queries). Only token counts reach the server log.
+ * logs to ai_assistant_queries). Only token counts reach the server log,
+ * and only a count of the day's questions is kept (legal_helper_usage).
  */
 
 import { NextResponse } from "next/server";
@@ -53,6 +54,16 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const messages = parseMessages(body?.messages);
   if (!messages) return NextResponse.json({ error: "Invalid messages" }, { status: 400 });
+
+  // Spending cap: 60 questions a day per person, counted and enforced in
+  // the database (legal_helper_count_chat, migration 450). Only the
+  // number is stored, never the words.
+  const { error: capError } = await supabase.rpc("legal_helper_count_chat");
+  if (capError) {
+    if (capError.code === "53400") return NextResponse.json({ error: capError.message }, { status: 429 });
+    console.error("[legal-helper] chat count failed", capError.code);
+    return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500 });
+  }
 
   const who = await helperIdentity(supabase, userId);
   try {

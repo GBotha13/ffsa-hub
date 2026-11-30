@@ -146,7 +146,8 @@ export function DraftPanel({
       ? `${missing} ${missing === 1 ? "detail is" : "details are"} still missing. Approve anyway? The PDF will show them as missing.`
       : `Approve "${draft.title}" and save it as a PDF in ${folder?.name}${doc ? ` under ${doc.title}` : ""}? It can't be changed afterwards.`;
     if (!window.confirm(what)) return;
-    await run("approve", () => callApi("POST", `/api/legal/drafts/${draft.id}/approve`));
+    // The version read here: if it changed since, nothing is approved.
+    await run("approve", () => callApi("POST", `/api/legal/drafts/${draft.id}/approve`, { updated_at: draft.updated_at }));
   }
 
   const status = DRAFT_STATUS[draft.status];
@@ -194,7 +195,7 @@ export function DraftPanel({
 
       {draft.status === "sent_back" && draft.sent_back_note && (
         <DrawerSection title="Sent back">
-          <p className="border-l-2 border-destructive bg-[#FBEDEC] px-4 py-3 text-[14px]">{draft.sent_back_note}</p>
+          <p className="border-l-2 border-destructive bg-bone-2 px-4 py-3 text-[14px]">{draft.sent_back_note}</p>
           <p className="mt-2 text-[12.5px] text-[color:var(--text-secondary)]">
             Ask the legal helper to fix it, or edit it below and save.
           </p>
@@ -203,7 +204,7 @@ export function DraftPanel({
 
       {draft.notes_for_approver && !approved && (
         <DrawerSection title="Check before approving">
-          <div className="border-l-2 border-amber-border bg-[#FBF5E3] px-4 py-3 text-[13.5px]">
+          <div className="border-l-2 border-amber-border bg-yellow-dim px-4 py-3 text-[13.5px]">
             <Markdown source={draft.notes_for_approver} />
           </div>
           {missing > 0 && (

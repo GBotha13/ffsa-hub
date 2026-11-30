@@ -1,14 +1,14 @@
 -- DO NOT APPLY until Jack says so.
 -- ============================================================
--- FFSA Hub — Migration 370: Legal → Documents (schema)
+-- FFSA Hub — Migration 445: Legal → Documents (schema)
 -- ============================================================
 -- One place for FFSA's legal and compliance papers and the legal
 -- officer's own papers: what is held, when it runs out, what is being
 -- applied for, and the scans behind it. Plan: docs/legal-documents.md.
 --
 -- Build step 1 of 4: the tables only. RLS, grants and the private
--- 'legal-documents' bucket are in 371; the draft type list, the access
--- list and starter folders are in 372.
+-- 'legal-documents' bucket are in 446; the draft type list, the access
+-- list and starter folders are in 447.
 --
 -- Additive only: new tables, indexes and triggers. No existing table or
 -- function changes. Idempotent (IF NOT EXISTS / DROP TRIGGER IF EXISTS).
@@ -18,10 +18,11 @@
 -- ============================================================
 
 -- ────────────────────────────────────────────────────────────
--- 1. ACCESS LIST — the only way in (see 371)
+-- 1. ACCESS LIST — the only way in (see 446)
 -- ────────────────────────────────────────────────────────────
 -- owner    = the legal officer.
--- reviewer = temporary access while the module is built and tested.
+-- reviewer = whole-module access other than the owner, added by hand
+--            when Jack decides (the seed adds none).
 -- ends_on  = last day the row counts (NULL = open-ended).
 -- Room for later: helpers scoped to one folder (folder_id) with
 -- can_edit false. Step 1 only uses whole-module rows.
@@ -74,7 +75,7 @@ BEGIN
 END $$;
 
 -- ────────────────────────────────────────────────────────────
--- 3. DOCUMENT TYPES — catalogue; the seed (372) is a draft
+-- 3. DOCUMENT TYPES — catalogue; the seed (447) is a draft
 -- ────────────────────────────────────────────────────────────
 -- valid_months: usual life of the document (NULL = no fixed expiry).
 -- lead_days:    how long before expiry renewal should start.

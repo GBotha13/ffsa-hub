@@ -1,5 +1,5 @@
 // Shared plumbing for the /api/legal routes. The wall itself is RLS
-// (migration 371): these helpers only turn its answers into clean HTTP
+// (migration 446): these helpers only turn its answers into clean HTTP
 // statuses and keep request bodies to known fields.
 
 import { NextResponse } from "next/server";
@@ -30,6 +30,11 @@ export async function legalGate(): Promise<Gate> {
 export function dbError(error: { code?: string; message: string }) {
   if (error.code === "42501") return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   if (error.code === "PGRST116") return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // A limit the database enforces (helper tasks and chat, migration 450):
+  // its message is written for the person.
+  if (error.code === "53400") return NextResponse.json({ error: error.message }, { status: 429 });
+  // A move the database doesn't allow (e.g. a task going from done to queued).
+  if (error.code === "22023") return NextResponse.json({ error: error.message }, { status: 409 });
   // check, not-null, foreign key, unique
   if (["23514", "23502", "23503", "23505", "22007", "22008", "22P02"].includes(error.code ?? "")) {
     return NextResponse.json({ error: error.message }, { status: 400 });

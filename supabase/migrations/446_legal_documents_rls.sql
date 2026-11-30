@@ -1,6 +1,6 @@
 -- DO NOT APPLY until Jack says so.
 -- ============================================================
--- FFSA Hub — Migration 371: Legal → Documents (RLS, grants, bucket)
+-- FFSA Hub — Migration 446: Legal → Documents (RLS, grants, bucket)
 -- ============================================================
 -- Who sees what: only the people on public.legal_access.
 --
@@ -126,8 +126,20 @@ GRANT EXECUTE ON FUNCTION public.legal_any_access()                 TO authentic
 GRANT EXECUTE ON FUNCTION public.legal_application_access(uuid, boolean) TO authenticated, service_role;
 
 -- ────────────────────────────────────────────────────────────
--- 2. ENABLE RLS
+-- 2. ENABLE AND FORCE RLS
 -- ────────────────────────────────────────────────────────────
+-- FORCE (Jack's review, 30 Nov 2026): the policies apply even to the
+-- tables' owner, unless that role bypasses RLS. The helpers above are
+-- SECURITY DEFINER and read legal_access as the owner, so the owner MUST
+-- bypass RLS (Supabase's postgres role does), or every check would see an
+-- empty list and lock everyone out. Stop here rather than find out later.
+DO $$
+BEGIN
+  IF NOT (SELECT r.rolsuper OR r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user) THEN
+    RAISE EXCEPTION 'Apply the legal migrations as a role that bypasses RLS (Supabase''s postgres does); % does not', current_user;
+  END IF;
+END $$;
+
 ALTER TABLE public.legal_access             ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_folders            ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_document_types     ENABLE ROW LEVEL SECURITY;
@@ -136,6 +148,14 @@ ALTER TABLE public.legal_files              ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_applications       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_application_steps  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_events             ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_access             FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_folders            FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_document_types     FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_documents          FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_files              FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_applications       FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_application_steps  FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_events             FORCE ROW LEVEL SECURITY;
 
 -- ────────────────────────────────────────────────────────────
 -- 3. GRANTS — table privileges; RLS below decides which rows.
@@ -307,6 +327,8 @@ ON CONFLICT (id) DO NOTHING;
 -- ------------------------------------------------------------
 --   SELECT tablename, rowsecurity FROM pg_tables
 --    WHERE schemaname = 'public' AND tablename LIKE 'legal\_%';      -- all true
+--   SELECT relname FROM pg_class WHERE relname LIKE 'legal\_%'
+--      AND relkind = 'r' AND NOT relforcerowsecurity;               -- no rows
 --   SELECT tablename, policyname, qual, with_check FROM pg_policies
 --    WHERE tablename LIKE 'legal\_%'
 --      AND (coalesce(qual, '') || coalesce(with_check, '')) ~ 'is_admin|has_permission';

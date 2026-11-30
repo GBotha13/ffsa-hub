@@ -34,10 +34,15 @@ const RESET_BUTTON = "!font-sans !font-normal normal-case tracking-normal";
 export function TaskList({
   tasks,
   onOpenDraft,
+  userId,
+  people = [],
   compact,
 }: {
   tasks: TaskRow[];
   onOpenDraft: (id: string) => void;
+  /** Only the person who started a task can stop, re-run or remove it (migration 450). */
+  userId: string;
+  people?: Array<{ id: string; name: string }>;
   compact?: boolean;
 }) {
   const router = useRouter();
@@ -61,6 +66,7 @@ export function TaskList({
 
   const shown = compact
     ? tasks.filter((t) => {
+        if (t.created_by !== userId) return false; // the chat shows your own
         const s = taskState(t, now);
         // In the chat: what's in hand, and what finished in the last day.
         return s === "working" || s === "waiting" || s === "not_started" || s === "stalled" ||
@@ -75,6 +81,8 @@ export function TaskList({
       <ul className="border-t border-rule">
         {shown.map((t) => {
           const s = taskState(t, now);
+          const mine = t.created_by === userId;
+          const by = mine ? null : people.find((p) => p.id === t.created_by)?.name ?? "someone else";
           const tone = s === "done" ? "good" : s === "failed" || s === "stalled" ? "bad" : s === "cancelled" ? "quiet" : "warn";
           return (
             <li key={t.id} className="border-b border-rule py-3">
@@ -87,6 +95,7 @@ export function TaskList({
                   <span className="block truncate text-[14px] font-semibold text-ink">{t.title}</span>
                   <span className="block font-mono text-[10px] tracking-[0.06em] text-[color:var(--text-tertiary)]">
                     {s === "working" ? `${t.progress ?? "Working"}…` : s === "done" ? `${t.draft_ids.length} ${t.draft_ids.length === 1 ? "draft" : "drafts"} saved` : TASK_STATE_LABEL[s]}
+                    {by && ` · Started by ${by}`}
                   </span>
                 </button>
                 <StatusPill tone={tone}>{TASK_STATE_LABEL[s]}</StatusPill>
@@ -113,7 +122,7 @@ export function TaskList({
                     Draft {i + 1}
                   </button>
                 ))}
-                {(s === "working" || s === "waiting") && (
+                {mine && (s === "working" || s === "waiting") && (
                   <button
                     type="button"
                     disabled={busy === t.id}
@@ -123,7 +132,7 @@ export function TaskList({
                     Stop
                   </button>
                 )}
-                {canRerun(s) && (
+                {mine && canRerun(s) && (
                   <button
                     type="button"
                     disabled={busy === t.id}
@@ -133,7 +142,7 @@ export function TaskList({
                     {s === "not_started" ? "Start" : "Run again"}
                   </button>
                 )}
-                {!compact && (s === "done" || s === "failed" || s === "cancelled") && (
+                {mine && !compact && (s === "done" || s === "failed" || s === "cancelled") && (
                   <button
                     type="button"
                     disabled={busy === t.id}
@@ -160,6 +169,7 @@ export function HelperPanel({
   messages,
   setMessages,
   tasks,
+  userId,
   onOpenDraft,
   speaker,
   readAloud,
@@ -168,6 +178,7 @@ export function HelperPanel({
   messages: HelperMessage[];
   setMessages: React.Dispatch<React.SetStateAction<HelperMessage[]>>;
   tasks: TaskRow[];
+  userId: string;
   onOpenDraft: (id: string) => void;
   speaker: ReturnType<typeof useSpeaker>;
   readAloud: boolean;
@@ -301,7 +312,7 @@ export function HelperPanel({
         <div className="mono-label mb-2">Legal helper</div>
         <h2 className="font-display text-[28px] font-black uppercase leading-[0.95]">Ask, find, draft</h2>
         <p className={cn("mt-3 text-[13px] text-[color:var(--text-secondary)]", TEXT_RESET)}>
-          Type or talk. It reads the papers in Documents, fills out forms and drafts letters from what is held there,
+          Type or talk. It reads what is held in Legal papers, fills out forms and drafts letters from what is held there,
           and saves each one as a draft. Bigger jobs it works on in the background. Nothing is final until the legal
           officer approves it. Uses Claude, Anthropic&apos;s AI; this chat isn&apos;t saved.
         </p>
@@ -381,7 +392,7 @@ export function HelperPanel({
       {tasks.length > 0 && (
         <div className="border-b border-rule px-5 py-4 sm:px-6">
           <div className="mono-label mb-1">Working on</div>
-          <TaskList tasks={tasks} onOpenDraft={onOpenDraft} compact />
+          <TaskList tasks={tasks} onOpenDraft={onOpenDraft} userId={userId} compact />
         </div>
       )}
 
