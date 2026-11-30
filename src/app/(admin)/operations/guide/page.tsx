@@ -10,7 +10,7 @@ import { LinkForm, LinkRow, PageEditor } from "./guide-forms";
 
 export const dynamic = "force-dynamic";
 
-// Operations → Guide (docs/operations-plan.md, migration 418). One guide per
+// Operations → Guide (docs/operations-plan.md, migration 441). One guide per
 // area: How we do it (the lead writes it here), Resources, and How the Hub
 // does it (kept with the code). Everyone in Operations reads it.
 

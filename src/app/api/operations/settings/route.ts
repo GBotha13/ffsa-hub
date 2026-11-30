@@ -9,7 +9,7 @@ import { updateSettings } from "@/services/operations";
 // requests work (rules, out of hours, who sets statuses).
 // Admins save everything. The Maintenance lead (unscoped
 // operations.maintenance.lead) saves only the maintenance fields; the other
-// channels are ignored for them, and migration 420 refuses them in the
+// channels are ignored for them, and migration 443 refuses them in the
 // database too.
 const CHANNEL = /^[CG][A-Z0-9]{6,}$/;
 
@@ -36,7 +36,7 @@ export async function PATCH(request: Request) {
   }
   if (bad(intake) || bad(ops)) return NextResponse.json({ error: "A channel id looks like C0123ABCD" }, { status: 400 });
 
-  // Maintenance requests (migration 419)
+  // Maintenance requests (migration 442)
   const m = body.maintenance ?? {};
   const buttonChannel = clean(m.button_channel);
   const followupChannel = clean(m.followup_channel);

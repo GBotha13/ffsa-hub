@@ -63,7 +63,7 @@ export type OpsItem = {
   closed_at: string | null;
   slack_channel?: string | null;
   slack_ts?: string | null;
-  /** Maintenance requests from the Hub form (migration 419). */
+  /** Maintenance requests from the Hub form (migration 442). */
   urgency?: string | null;
   photo_count?: number | null;
   out_of_hours?: boolean | null;

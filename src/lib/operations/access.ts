@@ -76,7 +76,7 @@ export async function hasAdminRole(client: Client, userId: string): Promise<bool
  * The Maintenance lead runs maintenance requests: Slack settings for
  * maintenance, the request button and the follow-up. Admin, or an unscoped
  * operations.maintenance.lead. Mirrors public.is_ops_area_lead('maintenance')
- * (migrations 418, 420). Inactive accounts never pass.
+ * (migrations 441, 443). Inactive accounts never pass.
  */
 export async function isMaintenanceLead(client: Client, userId: string): Promise<boolean> {
   const { data: user } = await client.from("users").select("is_active").eq("id", userId).maybeSingle();

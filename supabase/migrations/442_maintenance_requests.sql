@@ -1,5 +1,8 @@
 -- ============================================================
--- FFSA Hub — Migration 419: Maintenance requests from the Hub
+-- FFSA Hub — Migration 442: Maintenance requests from the Hub
+-- Was 419 (already on the live database under that number). Everything here
+-- is IF NOT EXISTS, OR REPLACE, DROP … IF EXISTS or ON CONFLICT DO NOTHING,
+-- so it is safe to run on top of 419.
 -- ============================================================
 -- Gideon, 26 Nov 2026 (docs/operations-plan.md, "Maintenance").
 -- The Slack Workflow form is replaced by a form the Hub owns, opened from
@@ -20,8 +23,8 @@
 -- 'new' (or 'seen'), In progress is 'in_progress' (or 'more_time'),
 -- Finished is 'done'. Finished requests stay, for the monthly report.
 --
--- Needs 415 and 416. Nothing here is granted to anyone; RLS on both tables
--- is 416's. Section 4 widens 416's owner guard to the new columns.
+-- Needs 438 and 439. Nothing here is granted to anyone; RLS on both tables
+-- is 439's. Section 4 widens 439's owner guard to the new columns.
 --
 -- ROLLBACK:
 --   ALTER TABLE public.ops_items DROP COLUMN IF EXISTS urgency,
@@ -32,7 +35,7 @@
 --     DROP COLUMN IF EXISTS maintenance_rules, DROP COLUMN IF EXISTS maintenance_hours_notice,
 --     DROP COLUMN IF EXISTS maintenance_hours;
 --   (and put the ops_digest_log kind check back to morning/weekly/recap,
---   and ops_items_owner_guard() back to 416's body)
+--   and ops_items_owner_guard() back to 439's body)
 -- ============================================================
 
 -- ── 1. A request's extra answers ────────────────────────────
@@ -94,7 +97,7 @@ ALTER TABLE public.ops_digest_log ADD CONSTRAINT ops_digest_log_kind_check
 -- ── 4. The owner guard covers the new answers too ───────────
 -- Someone a request was handed to (not on the team) moves its status and
 -- adds notes; they don't change how urgent it was, its photos or when it
--- came in. Same as 416's guard plus the three columns above.
+-- came in. Same as 439's guard plus the three columns above.
 CREATE OR REPLACE FUNCTION public.ops_items_owner_guard()
 RETURNS trigger
 LANGUAGE plpgsql

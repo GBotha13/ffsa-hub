@@ -1,18 +1,20 @@
 -- ============================================================
--- FFSA Hub — Migration 420: the Maintenance lead runs maintenance settings
+-- FFSA Hub — Migration 443: the Maintenance lead runs maintenance settings
+-- Was 420 (never applied anywhere; 420 is taken on feat/departments-services).
+-- Every policy and trigger is dropped if it exists first, so it can run again.
 -- ============================================================
 -- Gideon, 30 Nov 2026. Until now only admins could open Operations → Slack
 -- settings, so the person who runs maintenance requests couldn't set the
 -- channels, the people who change statuses, the rules or the crew hours.
 --
 -- Now the Maintenance lead (operations.maintenance.lead given with no scope,
--- or an admin: public.is_ops_area_lead('maintenance'), migration 418) can
+-- or an admin: public.is_ops_area_lead('maintenance'), migration 441) can
 -- read ops_settings and change the MAINTENANCE fields. The rest of the row
 -- (the weekly summary channel and each area's 07:00 channel) stays admins
 -- only: a trigger refuses a non-admin who changes it. The service role
 -- (Slack import, crons) is unaffected.
 --
--- Needs 415, 416 and 418. Changes two policies and adds one trigger; no data.
+-- Needs 438, 439 and 441. Changes two policies and adds one trigger; no data.
 --
 -- ROLLBACK:
 --   DROP TRIGGER IF EXISTS ops_settings_lead_guard ON public.ops_settings;

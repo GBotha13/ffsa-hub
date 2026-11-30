@@ -147,7 +147,7 @@ export type OpsSettings = {
   ops_channel: string | null;
   area_channels: Record<string, string>;
   last_intake_ts: string | null;
-  // Maintenance requests (migration 419)
+  // Maintenance requests (migration 442)
   maintenance_button_channel: string | null;
   maintenance_button_ts: string | null;
   maintenance_followup_channel: string | null;

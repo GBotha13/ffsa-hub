@@ -162,7 +162,7 @@ export function AddItemForm({ people, defaultArea = "maintenance", via = "hub" }
 
 // ── Update one item (status, note, owner, date) ─────────────
 const QUICK: ItemStatus[] = ["seen", "in_progress", "more_time", "done", "wont_do"];
-// Maintenance uses three words (migration 419); Won't do stays for the Hub.
+// Maintenance uses three words (migration 442); Won't do stays for the Hub.
 const MAINT_QUICK: [ItemStatus, string][] = [
   ["new", "Not started"],
   ["in_progress", "In progress"],

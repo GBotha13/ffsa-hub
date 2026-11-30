@@ -1,5 +1,8 @@
 -- ============================================================
--- FFSA Hub — Migration 418: Operations → the guide (bit 0)
+-- FFSA Hub — Migration 441: Operations → the guide (bit 0)
+-- Was 418 (already on the live database under that number). Everything here
+-- is IF NOT EXISTS, OR REPLACE, DROP … IF EXISTS or ON CONFLICT DO NOTHING,
+-- so it is safe to run on top of 418.
 -- ============================================================
 -- docs/operations-plan.md, "Every area has a guide and a handover".
 -- Each Operations area has a guide in two parts:
@@ -16,10 +19,10 @@
 -- move from person to person. Admins pass.
 --   maintenance → operations.maintenance.lead     (new)
 --   hospitality → operations.hospitality.lead     (new)
---   teams       → operations.visiting_teams.lead  (migration 417)
+--   teams       → operations.visiting_teams.lead  (migration 440)
 --   any other   → operations.<area>.lead          (added with its area)
 --
--- Needs 415 (is_ops_team, has_unscoped_permission). Run after 417.
+-- Needs 438 (is_ops_team, has_unscoped_permission). Run after 440.
 -- Lead keys only count when given for everything (unscoped).
 --
 -- ROLLBACK:
