@@ -1,5 +1,7 @@
 -- ============================================================
--- FFSA Hub — Migration 416: Operations RLS
+-- FFSA Hub — Migration 439: Operations RLS
+-- Was 416 (already on the live database under that number). Every policy and
+-- trigger is dropped if it exists first, so this is safe to run on top of 416.
 -- ============================================================
 -- The operations team (is_ops_team(): the Operations department's
 -- members, operations.team helpers, admins) sees and changes
@@ -7,7 +9,7 @@
 -- adds to its log, even without the team key. Slack intake, the morning
 -- message and reminders run with the service role.
 --
--- ROLLBACK: DROP POLICY … on each table below (or drop the tables, 415).
+-- ROLLBACK: DROP POLICY … on each table below (or drop the tables, 438).
 -- ============================================================
 
 ALTER TABLE public.ops_settings      ENABLE ROW LEVEL SECURITY;

@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 415: Operations (step 1–2 of docs/operations-plan.md)
+-- FFSA Hub — Migration 438: Operations (step 1–2 of docs/operations-plan.md)
 -- ============================================================
 -- One shared idea across all eight operations areas: an ITEM — something
 -- that needs someone's attention — with a running log of updates.
@@ -7,8 +7,10 @@
 -- #maintenance-request-submissions; meeting tasks are typed in at the
 -- Wednesday operations meeting.
 --
--- Numbered 415: 400–414 are taken on main and by open PRs (Jack, 26 Nov).
--- RLS is in 416. Grants nothing to any role or user.
+-- Numbered 438 (Jack, 30 Nov): it was 415, and the live database already has
+-- it under that number. Everything here is IF NOT EXISTS, OR REPLACE, DROP …
+-- IF EXISTS or ON CONFLICT DO NOTHING, so it is safe to run on top of 415.
+-- RLS is in 439. Grants nothing to any role or user.
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.ops_reminder_log, public.ops_digest_log,

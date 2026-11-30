@@ -3,7 +3,7 @@
 // Operations is a DEPARTMENT (Jack's Departments & Services model): the
 // staff ministry with slug `operations`. Its active members and leaders
 // are the team. Admins pass, and the operations.team key covers a helper
-// from outside the department. Mirrors public.is_ops_team() (migration 415).
+// from outside the department. Mirrors public.is_ops_team() (migration 438).
 //
 // Operations keys only count when given for EVERYTHING (no scope on the
 // grant, or on the role that bundles it), like public.has_unscoped_permission.

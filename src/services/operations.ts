@@ -1,4 +1,4 @@
-// Operations — data access (migrations 415/416). Pure queries: callers
+// Operations — data access (migrations 438/439). Pure queries: callers
 // pick the client (user client for pages and routes, admin client for the
 // Slack intake, morning messages and reminders).
 
