@@ -6,8 +6,8 @@ import { dayLabel, dueWords, meetingWeek, sastDate, sastMidnight } from "@/lib/o
 import { isPastDate, isQuiet, needsAttention } from "@/lib/operations/messages";
 import { cn } from "@/lib/utils/cn";
 import { listClosedSince, listOpenItems } from "@/services/operations";
-import { opsContext } from "./context";
-import { AddItemForm, ImportButton } from "./ops-forms";
+import { opsContext } from "../context";
+import { AddItemForm, ImportButton } from "../ops-forms";
 
 export const dynamic = "force-dynamic";
 

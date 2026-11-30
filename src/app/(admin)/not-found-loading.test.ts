@@ -21,6 +21,7 @@ const INDEX_ROUTES = [
   "src/app/(admin)/schools/(index)",
   "src/app/(admin)/forms/(index)",
   "src/app/(admin)/bookings/vehicles/fleet/(index)",
+  "src/app/(admin)/operations/(index)",
 ];
 
 function relative(file: string): string {
