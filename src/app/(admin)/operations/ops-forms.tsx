@@ -342,7 +342,7 @@ export function SettingsForm({
 
   return (
     <form
-      className="grid max-w-2xl gap-4"
+      className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         send("/api/operations/settings", "PATCH", { maintenance_intake_channel: intake, ops_channel: ops, area_channels: areas, maintenance: m }, "Saved.");
@@ -449,13 +449,13 @@ export function SettingsForm({
                   set("hours", next);
                 };
                 return (
-                  <div key={d} className="grid min-h-11 grid-cols-[96px_1fr] items-center gap-2 px-3 py-1.5">
+                  <div key={d} className="grid min-h-11 grid-cols-[96px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
                     <label className="flex items-center gap-2 text-[13px] text-ink">
                       <input type="checkbox" className="size-4" checked={!!h} onChange={(e) => setDay(e.target.checked ? { open: "08:00", close: "16:00" } : null)} />
                       {DAYS[d].slice(0, 3)}
                     </label>
                     {h ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <input className={cn(field, "min-w-0")} type="time" value={h.open} onChange={(e) => setDay({ ...h, open: e.target.value })} required aria-label={`${DAYS[d]} opens`} />
                         <span className="text-[13px] text-[color:var(--text-tertiary)]">to</span>
                         <input className={cn(field, "min-w-0")} type="time" value={h.close} onChange={(e) => setDay({ ...h, close: e.target.value })} required aria-label={`${DAYS[d]} closes`} />
