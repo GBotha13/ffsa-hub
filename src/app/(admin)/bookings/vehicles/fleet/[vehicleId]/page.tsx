@@ -107,7 +107,7 @@ export default async function FleetVehiclePage({
   // rather than break the History tab.
   if (fixRes?.error) console.error("[fleet] fixes", fixRes.error.message);
   const fixes = fixRes?.error ? [] : ((fixRes?.data ?? []) as Record<string, unknown>[]).map(fixFromRow);
-  // Logged results (440): the same until that migration is applied.
+  // Logged results (444): the same until that migration is applied.
   if (logRes?.error) console.error("[fleet] point logs", logRes.error.message);
   const logs = logRes?.error ? [] : ((logRes?.data ?? []) as Record<string, unknown>[]).map(logFromRow);
 

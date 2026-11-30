@@ -18,7 +18,7 @@ vi.mock("@/lib/fleet/api", async (orig) => ({
 vi.mock("@/lib/fleet/rules", async (orig) => ({ ...(await orig<object>()), todayInSA: () => "2026-11-30" }));
 vi.mock("@/lib/fleet/load", () => ({ loadFleet: async () => ({ F: state.data }) }));
 vi.mock("@/services/fleet", async (orig) => ({
-  isMissing440: (await orig<typeof import("@/services/fleet")>()).isMissing440,
+  isMissing444: (await orig<typeof import("@/services/fleet")>()).isMissing444,
   logFleetPoint: vi.fn(async (_s: unknown, a: Record<string, unknown>) => {
     calls.push(a);
     if (rpc === "missing") return { data: null, error: { code: "PGRST202", message: "Could not find the function public.fleet_log_point" } };
@@ -67,11 +67,11 @@ describe("POST …/points", () => {
     expect((await post(good)).status).toBe(403);
   });
 
-  it("before migration 440: says so, and nothing changes", async () => {
+  it("before migration 444: says so, and nothing changes", async () => {
     rpc = "missing";
     const res = await post(good);
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toMatch(/migration 440/);
+    expect((await res.json()).error).toMatch(/migration 444/);
     expect(times).toHaveLength(0);
   });
 

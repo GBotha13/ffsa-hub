@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 440: Fleet — a result logged on one point
+-- FFSA Hub — Migration 444: Fleet — a result logged on one point
 -- ============================================================
 -- Requires 350, 351 (views_fleet, manages_fleet) and 358.
 --
@@ -12,8 +12,8 @@
 -- A logged result isn't an inspection: it doesn't count as the vehicle's weekly or
 -- monthly check.
 --
--- Number: 400–428 are taken on main and feat/departments-services, 429/430 are reserved
--- and Operations is moving to 431–435 (Jack, 30 Nov 2026), so Fleet takes 440.
+-- Number: first written as 440 (OK'd by Jack, 30 Nov 2026), then moved to 444 because the
+-- Operations stack was given 438–443 the same day. 400–437 are taken or reserved.
 --
 -- fleet_log_point() writes the log and the point together, or neither (as 410's
 -- fleet_mark_fixed). SECURITY INVOKER: the caller's RLS applies to both writes, and

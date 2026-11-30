@@ -147,7 +147,7 @@ export const fixFromRow = (r: Row): Fix => ({
   createdAt: r.created_at || "",
 });
 
-/** A result logged on one point from the Condition tab (fleet_point_logs, 440). */
+/** A result logged on one point from the Condition tab (fleet_point_logs, 444). */
 export interface PointLog {
   id: string;
   date: ISODate;

@@ -329,9 +329,9 @@ export async function removeUnfinishedFleetFix(admin: Client, fixId: string) {
   return admin.from("fleet_fixes").delete().eq("id", fixId);
 }
 
-// ── Results logged on one point (440) ──────────────────────
+// ── Results logged on one point (444) ──────────────────────
 
-/** Log a result on one point and set the point's condition, in one transaction (440). */
+/** Log a result on one point and set the point's condition, in one transaction (444). */
 export async function logFleetPoint(
   supabase: Client,
   a: { vehicleId: string; itemId: string; point: string; result: string; value: number | null; note: string; photos: string[]; checkedOn: string; by: string; was: Record<string, unknown>; entry: Record<string, unknown> }
@@ -351,13 +351,13 @@ export async function logFleetPoint(
   });
 }
 
-/** A vehicle's logged results, newest first. Before 440 the table isn't there: callers treat an error as none. */
+/** A vehicle's logged results, newest first. Before 444 the table isn't there: callers treat an error as none. */
 export async function getFleetPointLogs(supabase: Client, vehicleId: string) {
   return supabase.from("fleet_point_logs").select("*").eq("vehicle_id", vehicleId).order("checked_on", { ascending: false }).order("created_at", { ascending: false });
 }
 
-/** Before 440 is applied: the function or table isn't there yet. */
-export const isMissing440 = (e: { code?: string; message?: string } | null) =>
+/** Before 444 is applied: the function or table isn't there yet. */
+export const isMissing444 = (e: { code?: string; message?: string } | null) =>
   !!e && (["PGRST202", "PGRST205", "42883", "42P01"].includes(e.code || "") || /fleet_log_point|fleet_point_logs/.test(e.message || ""));
 
 /** A vehicle's fixes, newest first, optionally between two dates (inclusive). */

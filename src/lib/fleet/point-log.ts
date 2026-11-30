@@ -2,7 +2,7 @@
 // checklist point and record what it is now (OK, Monitor, Fix now or N/A) with the date,
 // who checked it, a note and photos, without doing a whole inspection. The point takes the
 // new result until the next inspection that checks it, exactly like an inspection result;
-// the log itself is kept for good (fleet_point_logs, migration 440) for the History tab.
+// the log itself is kept for good (fleet_point_logs, migration 444) for the History tab.
 // It isn't an inspection, so it doesn't count as the weekly or monthly check (the rules
 // read lastCheck, which this never touches).
 

@@ -3,12 +3,12 @@ import { bad, fleetAuth, isUuid, logTime, readJson } from "@/lib/fleet/api";
 import { loadFleet } from "@/lib/fleet/load";
 import { logEntry } from "@/lib/fleet/point-log";
 import { checklistIndex, todayInSA } from "@/lib/fleet/rules";
-import { isMissing440, logFleetPoint } from "@/services/fleet";
+import { isMissing444, logFleetPoint } from "@/services/fleet";
 
 // POST /api/vehicles/fleet/vehicles/[id]/points — "Log a result" on one point of a vehicle's
 // Condition tab (Gideon, 30 Nov 2026). Body: { itemId, result, value?, note, date, by,
 // photos?, mins? }. The point takes the result (until the next inspection that checks it)
-// and the log is kept for History, in one transaction (440). Not an inspection: the weekly
+// and the log is kept for History, in one transaction (444). Not an inspection: the weekly
 // and monthly checks are unchanged. A 500 says what didn't happen, not the database's own
 // message (Jack's review of #723); the detail goes to the server log.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -60,8 +60,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   });
   if (error) {
     console.error("[fleet] Log a result failed:", error.message);
-    if (isMissing440(error))
-      return NextResponse.json({ error: "Logging a result isn’t switched on yet: it needs migration 440. Nothing was changed." }, { status: 503 });
+    if (isMissing444(error))
+      return NextResponse.json({ error: "Logging a result isn’t switched on yet: it needs migration 444. Nothing was changed." }, { status: 503 });
     return NextResponse.json({ error: "Couldn’t save it. Nothing was changed: try again." }, { status: 500 });
   }
   await logTime(auth.supabase, auth.user.id, { kind: "admin", vehicleId: id, mins: Math.min(15, Number(b?.mins) || 1) });
