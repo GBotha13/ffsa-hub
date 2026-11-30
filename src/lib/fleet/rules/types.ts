@@ -48,6 +48,18 @@ export interface ConditionEntry {
   t?: string;
   /** Marked as fixed on the vehicle page, not by an inspection (Gideon, 23 Nov 2026). Not read by the rules. */
   f?: FixRecord;
+  /** Logged on the vehicle page for this one point, not by an inspection (Gideon, 30 Nov 2026). Not read by the rules. */
+  l?: LogRecord;
+}
+
+export interface LogRecord {
+  /** Who checked it. */
+  by: string;
+  /** Who recorded it in the Hub, and when. */
+  recordedBy?: string | null;
+  recordedAt: string;
+  /** The result it replaced, its date and the inspection it came from. */
+  was: { s?: PointState; d?: ISODate; n?: string; i?: string };
 }
 
 export interface FixRecord {
