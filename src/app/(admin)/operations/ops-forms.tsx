@@ -322,11 +322,14 @@ export function SettingsForm({
   initial,
   maintenance: maintInitial,
   slackPeople,
+  channelsEditable = true,
 }: {
   initial: { maintenance_intake_channel: string | null; ops_channel: string | null; area_channels: Record<string, string> };
   maintenance: MaintenanceSettings;
   /** Hub users with Slack linked: who can be allowed to set statuses. */
   slackPeople: Person[];
+  /** Admins only: the weekly summary channel and each area's 07:00 channel. The Maintenance lead sees just maintenance. */
+  channelsEditable?: boolean;
 }) {
   const { busy, error, done, send } = useSend();
   const [intake, setIntake] = useState(initial.maintenance_intake_channel ?? "");
@@ -349,6 +352,8 @@ export function SettingsForm({
         <span className={label}>Maintenance requests are posted in (channel id)</span>
         <input className={field} value={intake} onChange={(e) => setIntake(e.target.value)} placeholder="C089YJB8XD1" />
       </label>
+      {channelsEditable && (
+      <>
       <label>
         <span className={label}>Weekly summary and meeting recap go to (channel id)</span>
         <input className={field} value={ops} onChange={(e) => setOps(e.target.value)} placeholder="C0…" />
@@ -372,6 +377,8 @@ export function SettingsForm({
           Once the maintenance follow-up channel is set, it replaces Maintenance&apos;s 07:00 message.
         </p>
       </div>
+      </>
+      )}
 
       <div className="mt-4 border-t-2 border-ink pt-4">
         <div className="mono-label mb-3">Maintenance requests</div>

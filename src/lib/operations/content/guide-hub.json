@@ -81,13 +81,16 @@
       },
       {
         "id": "setup",
-        "title": "Settings (admins)",
+        "title": "Settings (admins and the Maintenance lead)",
         "blocks": [
           {
-            "p": "Operations → Slack settings holds the channels, the rules shown on the form, the crew's hours and the out-of-hours message, and who can change statuses. Change them there; no code change is needed."
+            "p": "Operations → Slack settings holds the request channel, where the button goes, the follow-up channel, who can change statuses, the rules shown before the form, the crew's hours and the out-of-hours message. Change them there; no code change is needed."
           },
           {
-            "p": "An admin posts the request button from the same page, then pins it in Slack. Send the follow-up now sends the 07:00 message straight away."
+            "p": "The Maintenance lead can open it as well as admins. Being the Maintenance lead is a permission given on the person's Hub profile (Users & Roles → Operations → Maintenance lead), given for everything, not for one program. The lead sees and saves only the maintenance part; the weekly summary channel and the other areas' 07:00 channels stay with admins."
+          },
+          {
+            "p": "Post the request button from the same page, then pin it in Slack. Send the follow-up now sends the 07:00 message straight away. Both are for the Maintenance lead and admins."
           }
         ]
       }
@@ -157,6 +160,11 @@
     ]
   },
   "changes": [
+    [
+      "2026-11-30",
+      "maintenance",
+      "The Maintenance lead can open Slack settings for maintenance, post the request button and send the follow-up, not only admins."
+    ],
     [
       "2026-11-27",
       "teams",

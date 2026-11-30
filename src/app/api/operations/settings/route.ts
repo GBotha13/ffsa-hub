@@ -2,16 +2,25 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AREA_KEYS } from "@/lib/operations/areas";
 import { DAY_NAMES, hoursFrom } from "@/lib/operations/maintenance";
+import { hasAdminRole, isMaintenanceLead } from "@/lib/operations/access";
 import { updateSettings } from "@/services/operations";
 
 // PATCH /api/operations/settings — Slack channel ids, and how maintenance
-// requests work (rules, out of hours, who sets statuses). Admins only (RLS).
+// requests work (rules, out of hours, who sets statuses).
+// Admins save everything. The Maintenance lead (unscoped
+// operations.maintenance.lead) saves only the maintenance fields; the other
+// channels are ignored for them, and migration 420 refuses them in the
+// database too.
 const CHANNEL = /^[CG][A-Z0-9]{6,}$/;
 
 export async function PATCH(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const isAdmin = await hasAdminRole(supabase, user.id);
+  if (!isAdmin && !(await isMaintenanceLead(supabase, user.id))) {
+    return NextResponse.json({ error: "Admins and the Maintenance lead only" }, { status: 403 });
+  }
 
   const body = await request.json().catch(() => ({}));
   const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -50,8 +59,7 @@ export async function PATCH(request: Request) {
 
   const { error } = await updateSettings(supabase, {
     maintenance_intake_channel: intake,
-    ops_channel: ops,
-    area_channels: areaChannels,
+    ...(isAdmin ? { ops_channel: ops, area_channels: areaChannels } : {}),
     maintenance_button_channel: buttonChannel,
     maintenance_followup_channel: followupChannel,
     maintenance_status_user_ids: statusUsers,
@@ -61,7 +69,7 @@ export async function PATCH(request: Request) {
   });
   if (error) {
     const denied = error.code === "PGRST116" || error.code === "42501";
-    return NextResponse.json({ error: denied ? "Admins only" : error.message }, { status: denied ? 403 : 500 });
+    return NextResponse.json({ error: denied ? "Admins and the Maintenance lead only" : error.message }, { status: denied ? 403 : 500 });
   }
   return NextResponse.json({ success: true });
 }

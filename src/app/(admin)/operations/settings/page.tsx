@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { Masthead, MastheadAction, SectionBar } from "@/components/ffsa";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMaintenanceLead } from "@/lib/operations/access";
 import { DEFAULT_NOTICE, hoursFrom } from "@/lib/operations/maintenance";
 import { getSettings } from "@/services/operations";
 import { opsContext } from "../context";
@@ -14,11 +16,16 @@ type UserRow = {
 };
 
 export default async function OpsSettingsPage() {
-  const { supabase, isAdmin } = await opsContext({ teamOnly: true });
-  if (!isAdmin) redirect("/operations");
+  // Admins see everything here; the Maintenance lead (unscoped
+  // operations.maintenance.lead) sees and saves only the maintenance part.
+  const { supabase, user, isAdmin } = await opsContext({ teamOnly: false });
+  const canMaintenance = isAdmin || (await isMaintenanceLead(supabase, user.id));
+  if (!canMaintenance) redirect("/operations");
+  // Names and ids only, read with the service role after the check above:
+  // the lead may not be able to read every user row themselves.
   const [{ data }, { data: users }] = await Promise.all([
     getSettings(supabase),
-    supabase
+    createAdminClient()
       .from("users")
       .select("id, display_name, person:people(first_name, last_name)")
       .not("slack_user_id", "is", null)
@@ -56,6 +63,7 @@ export default async function OpsSettingsPage() {
             hours: hoursFrom(data?.maintenance_hours),
           }}
           slackPeople={slackPeople}
+          channelsEditable={isAdmin}
         />
       </div>
       <SectionBar title="Maintenance in Slack" />

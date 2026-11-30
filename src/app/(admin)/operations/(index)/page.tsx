@@ -6,6 +6,7 @@ import { guideHref } from "@/lib/operations/guide";
 import { dayLabel, dueWords, meetingWeek, sastDate, sastMidnight } from "@/lib/operations/dates";
 import { isPastDate, isQuiet, needsAttention } from "@/lib/operations/messages";
 import { MAINT_LABEL, maintStatus, urgencyLabel } from "@/lib/operations/maintenance";
+import { isMaintenanceLead } from "@/lib/operations/access";
 import { cn } from "@/lib/utils/cn";
 import { listClosedSince, listOpenItems } from "@/services/operations";
 import { redirect } from "next/navigation";
@@ -19,7 +20,9 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
   const { area: areaParam } = await searchParams;
   const area = isAreaKey(areaParam) ? areaParam : "maintenance";
   if (areaHref(area) !== `/operations?area=${area}`) redirect(areaHref(area));
-  const { supabase, isAdmin, people } = await opsContext({ teamOnly: true });
+  const { supabase, user, isAdmin, people } = await opsContext({ teamOnly: true });
+  // The Maintenance lead opens Slack settings for maintenance (admins for everything).
+  const canSettings = isAdmin || (area === "maintenance" && (await isMaintenanceLead(supabase, user.id)));
 
   const now = new Date();
   const today = sastDate(now);
@@ -43,7 +46,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
             <MastheadAction href="/operations/week">This week</MastheadAction>
             {area === "maintenance" && <MastheadAction href="/operations/maintenance/report">Monthly report</MastheadAction>}
             <MastheadAction href={guideHref(area)}>Guide</MastheadAction>
-            {isAdmin && <MastheadAction href="/operations/settings">Slack settings</MastheadAction>}
+            {canSettings && <MastheadAction href="/operations/settings">Slack settings</MastheadAction>}
           </>
         }
       />

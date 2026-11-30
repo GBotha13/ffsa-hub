@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isOpsTeam } from "@/lib/operations/access";
+import { isMaintenanceLead, isOpsTeam } from "@/lib/operations/access";
 import { importMaintenanceRequests, sendRecap } from "@/lib/operations/slack";
 import { postRequestButton, sendMaintenanceFollowup } from "@/lib/operations/maintenance-slack";
 
@@ -14,10 +14,17 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  if (!(await isOpsTeam(supabase, user.id))) {
+  const body = await request.json().catch(() => ({}));
+  // The request button and the follow-up belong to maintenance: the
+  // Maintenance lead (or an admin) runs them. Everything else is the team's.
+  const maintenanceAction = body.action === "button" || body.action === "followup";
+  if (maintenanceAction) {
+    if (!(await isMaintenanceLead(supabase, user.id))) {
+      return NextResponse.json({ error: "Admins and the Maintenance lead only" }, { status: 403 });
+    }
+  } else if (!(await isOpsTeam(supabase, user.id))) {
     return NextResponse.json({ error: "Operations team only" }, { status: 403 });
   }
-  const body = await request.json().catch(() => ({}));
   const admin = createAdminClient();
   try {
     if (body.action === "import") {
@@ -26,9 +33,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, ...res });
     }
     if (body.action === "button") {
-      // Setting up the channel button is part of Slack settings: admins only.
-      const { data: isAdmin } = await supabase.rpc("is_admin");
-      if (isAdmin !== true) return NextResponse.json({ error: "Admins only" }, { status: 403 });
       const res = await postRequestButton(admin);
       if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
       return NextResponse.json({ success: true });
