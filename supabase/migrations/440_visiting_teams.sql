@@ -1,5 +1,8 @@
 -- ============================================================
--- FFSA Hub — Migration 417: Operations → Visiting teams (bit 1)
+-- FFSA Hub — Migration 440: Operations → Visiting teams (bit 1)
+-- Was 417 (already on the live database under that number). Everything here
+-- is IF NOT EXISTS, OR REPLACE, DROP … IF EXISTS or ON CONFLICT DO NOTHING,
+-- so it is safe to run on top of 417.
 -- ============================================================
 -- docs/operations-outreach-teams.md. Teams that come to FFSA to be
 -- hosted (not our own outreach teams, which live in Finance → Outreach).
@@ -14,7 +17,7 @@
 -- team. A team's HOST sees and works their own team. Admins pass.
 -- The lead key only counts when given for everything (unscoped): a lead
 -- scoped to one program must not see every team's dietary and medical data.
--- Needs 415 (has_unscoped_permission) first. Run 415, 416, then this.
+-- Needs 438 (has_unscoped_permission) first. Run 438, 439, then this.
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.visiting_team_changes, public.visiting_team_steps,

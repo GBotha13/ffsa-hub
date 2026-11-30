@@ -1,4 +1,4 @@
-// Operations → Visiting teams: data access (migration 417).
+// Operations → Visiting teams: data access (migration 440).
 // docs/operations-outreach-teams.md. RLS decides who sees what: the
 // Visiting teams lead sees every team, a host sees their own.
 
