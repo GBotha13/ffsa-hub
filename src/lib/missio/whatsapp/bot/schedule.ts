@@ -22,6 +22,7 @@ import { approvedTemplates } from "../server";
 import { WhatsAppNotInstalledError } from "../store";
 import { supabaseLeadersFor, supabaseWhatsAppStore } from "../supabase-store";
 import { processBotJob, type BotDeps } from "./engine";
+import { MISSIO_WA_JOIN_ENABLED } from "./join-flags";
 import { createLimiter, createThreadQueue } from "./limiter";
 import type { BotJob } from "./types";
 
@@ -42,6 +43,7 @@ function liveDeps(): BotDeps {
       leadersFor: supabaseLeadersFor(admin),
     },
     onrampEnabled: SERVE_JOIN_ONRAMP_ENABLED,
+    joinEnabled: MISSIO_WA_JOIN_ENABLED,
     issueJoinLink: async ({ orgId, threadId, e164, name }) => {
       const { issueJoinLink } = await import("@/lib/missio/serve-join/service");
       const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "https://www.ffsahub.com").trim().replace(/\/$/, "");
