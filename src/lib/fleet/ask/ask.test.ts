@@ -324,6 +324,7 @@ const NOT_IN_ASK: Record<string, string> = {
   "POST /api/vehicles/fleet/ask": "Ask itself.",
   "PUT /api/vehicles/fleet/drafts/[vehicleId]": "Inspection drafts are saved by the inspection form.",
   "POST /api/vehicles/fleet/files": "Photos and files are added on the page; Ask can't attach files.",
+  "POST /api/vehicles/fleet/inspections/[id]/files": "Adding files to a saved inspection happens on its page; Ask can't attach files.",
   "POST /api/vehicles/fleet/guide": "The Guide's own progress.",
   "POST /api/vehicles/fleet/inspections": "Inspections are done on the form: start_inspection links to it.",
   "POST /api/vehicles/fleet/notices": "Messages a person who booked: left to the Calendar's Let them know button for now.",
