@@ -83,6 +83,12 @@ Built to make the button easier than typing in the channel, and to stop duplicat
 - **General messages:** `#maintenance-requests` stays open; the Hub never reads it.
 - **Monthly rules post:** first Monday of the month at 12:00 SAST (after the Monday staff meeting), no @channel. Can be turned off in settings.
 
+### Changed 1 Dec 2026 (Gideon): the Hub rates urgency (migration 462)
+
+- People no longer choose how urgent it is. Four levels, each with what to expect: **Urgent** (next 1–2 days), **ASAP** (2–4 days), **This week** (5 days), **When you can** (as soon as the crew has availability), shown after sending and in the confirmation with Gideon's note that the timeline is an estimate.
+- **Fixed rules first** (from Gideon rating real requests; the general rules only are in `src/lib/operations/maintenance-urgency.ts`). **No rule fits:** Claude (Haiku) rates it with a one-line reason, looking only at the problem and place, only when `MAINT_AI_RATING_ENABLED=1`; otherwise **This week**.
+- **The Maintenance lead can change any rating with one tap** on the post; logged with who changed it, and the requester's confirmation updates.
+
 ## Transportation and equipment
 
 - Fleet inspections done today → tomorrow's morning message carries a short report per vehicle: what was found, any damage, what's now out of action.

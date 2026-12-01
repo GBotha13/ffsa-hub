@@ -30,6 +30,7 @@ import {
   MAINT_PICK,
   MAINT_RULES_VIEW,
   MAINT_SET,
+  MAINT_URGENCY,
   MAINT_VIEW,
   TO_ITEM_STATUS,
   buttonMessage,
@@ -42,6 +43,7 @@ import {
   isOutOfHours,
   isUrgency,
   MAINT_LABEL,
+  urgencyLabel,
   requestForm,
   requestPost,
   duplicateView,
@@ -57,6 +59,8 @@ import {
   type MaintDraft,
 } from "./maintenance";
 import { esc } from "./messages";
+import { isMaintenanceLead } from "./access";
+import { rateByRules, rateRequest, type Rating } from "./maintenance-urgency";
 import { titleFromIssue } from "./parse-request";
 import { actorFor, noteModal, whoIs } from "./slack";
 
@@ -133,8 +137,8 @@ function noticeNow(settings: Record<string, unknown> | null, now = new Date()) {
 function parseDraft(raw: string | undefined): MaintDraft | null {
   try {
     const d = JSON.parse(raw ?? "") as Partial<MaintDraft>;
-    if (typeof d.issue !== "string" || typeof d.where !== "string" || typeof d.urgency !== "string") return null;
-    return { issue: d.issue, where: d.where, urgency: d.urgency, fileIds: Array.isArray(d.fileIds) ? d.fileIds.filter((x) => typeof x === "string").slice(0, 3) : [] };
+    if (typeof d.issue !== "string" || typeof d.where !== "string") return null;
+    return { issue: d.issue, where: d.where, fileIds: Array.isArray(d.fileIds) ? d.fileIds.filter((x) => typeof x === "string").slice(0, 3) : [] };
   } catch {
     return null;
   }
@@ -158,16 +162,14 @@ export async function handleMaintenanceInteraction(admin: Client, p: MaintIntera
     const typed = (v.where?.v?.value ?? "").trim();
     const other = (v.where_other?.v?.value ?? "").trim();
     const where = picked === SOMEWHERE_ELSE ? other : (picked ?? typed);
-    const urgency = v.urgency?.v?.selected_option?.value ?? null;
     const fileIds = (v.photo?.v?.files ?? []).map((f) => f.id).filter(Boolean).slice(0, 3);
     const errors: Record<string, string> = {};
     if (issue.length < 3) errors.issue = "Say what's wrong";
     if (picked === SOMEWHERE_ELSE && !other) errors.where_other = "Say where it is";
     else if (!where) errors.where = "Say where it is";
-    if (!isUrgency(urgency)) errors.urgency = "Choose how urgent it is";
     if (Object.keys(errors).length) return NextResponse.json({ response_action: "errors", errors });
 
-    const draft: MaintDraft = { issue, where, urgency: urgency as string, fileIds };
+    const draft: MaintDraft = { issue, where, fileIds };
     const now = new Date();
     const [{ data: settings }, { data: recent }] = await Promise.all([
       getSettings(admin),
@@ -213,6 +215,14 @@ export async function handleMaintenanceInteraction(admin: Client, p: MaintIntera
     return NextResponse.json({});
   }
 
+  // ── the Maintenance lead changes the urgency (one tap on the post) ──
+  if (actionId === MAINT_URGENCY) {
+    const [urgency, itemId] = (action.selected_option?.value ?? "").split("|");
+    if (!isUrgency(urgency) || !itemId) return NextResponse.json({});
+    after(() => changeUrgency(admin, p.user.id, itemId, urgency, p.response_url).catch((err) => console.error("[maintenance] urgency", err)));
+    return NextResponse.json({});
+  }
+
   // ── a status: a button on the post, "Sent to WhatsApp", or the follow-up's dropdown ──
   if (actionId.startsWith(`${MAINT_SET}:`) || actionId === MAINT_PICK) {
     const value = action.selected_option?.value ?? action.value ?? "";
@@ -248,12 +258,15 @@ export async function handleMaintenanceInteraction(admin: Client, p: MaintIntera
 /** Send a request (after the form, or "Submit new request") and show the thanks. */
 function send(admin: Client, slackUserId: string, draft: MaintDraft, settings: Record<string, unknown> | null, now: Date) {
   const notice = noticeNow(settings, now);
+  // The fixed rules answer at once; when none fits, Claude rates it after the
+  // modal closes (Slack gives us 3 seconds) and the confirmation carries it.
+  const ruled = rateByRules(draft.issue, draft.where);
   after(() =>
     submitRequest(admin, {
       slackUserId,
       issue: draft.issue,
       where: draft.where,
-      urgency: draft.urgency,
+      rating: ruled,
       fileIds: draft.fileIds,
       outOfHours: notice !== null,
       notice,
@@ -261,7 +274,39 @@ function send(admin: Client, slackUserId: string, draft: MaintDraft, settings: R
       now,
     }).catch((err) => console.error("[maintenance] submit failed", err))
   );
-  return NextResponse.json({ response_action: "update", view: sentView(notice) });
+  return NextResponse.json({ response_action: "update", view: sentView(notice, ruled?.urgency ?? null) });
+}
+
+// ── The lead changes the urgency ────────────────────────────
+
+async function changeUrgency(admin: Client, slackUserId: string, itemId: string, urgency: string, responseUrl?: string) {
+  const { data: user } = await admin.from("users").select("id").eq("slack_user_id", slackUserId).maybeSingle();
+  if (!user || !(await isMaintenanceLead(admin, user.id))) {
+    return tell(responseUrl, "Only the Maintenance lead can change how urgent a request is.");
+  }
+  const who = await whoIs(admin, slackUserId);
+  const { data: row } = await getItem(admin, itemId);
+  if (!row || row.urgency === urgency) return;
+  const before = urgencyLabel(row.urgency) ?? "not set";
+  const after = urgencyLabel(urgency) ?? urgency;
+  const reason = `Changed by ${who.name ?? "the Maintenance lead"}`;
+  const { error } = await updateItem(admin, itemId, { urgency, urgency_reason: reason, urgency_source: "lead" });
+  if (error) return tell(responseUrl, `Couldn't change it: ${error.message}`);
+  await addUpdates(admin, [
+    { item_id: itemId, author_user_id: user.id, author_name: who.name, kind: "urgency", note: `Urgency: ${before} → ${after}`, via: "slack" },
+  ]);
+  const { data: fresh } = await getItem(admin, itemId);
+  const item = toItem(fresh);
+  if (item.slack_channel && item.slack_ts) {
+    await slack.updateMessage({ channel: item.slack_channel, ts: item.slack_ts, ...requestPost(item) }).catch(() => {});
+    await slack
+      .postMessage({ channel: item.slack_channel, thread_ts: item.slack_ts, text: `${esc(who.name ?? "The Maintenance lead")} changed the urgency: ${esc(before)} → *${esc(after)}*.` })
+      .catch(() => {});
+  }
+  // The person who asked sees the new level and timeline in their confirmation (no new alert).
+  if (item.requester_dm_channel && item.requester_dm_ts) {
+    await slack.updateMessage({ channel: item.requester_dm_channel, ts: item.requester_dm_ts, ...confirmationMessage(item, null) }).catch(() => {});
+  }
 }
 
 // ── A request comes in ──────────────────────────────────────
@@ -272,7 +317,7 @@ async function submitRequest(
     slackUserId: string;
     issue: string;
     where: string;
-    urgency: string;
+    rating: Rating | null;
     fileIds: string[];
     outOfHours: boolean;
     notice: string | null;
@@ -281,6 +326,7 @@ async function submitRequest(
   }
 ) {
   const who = await whoIs(admin, r.slackUserId);
+  const rating = r.rating ?? (await rateRequest(r.issue, r.where));
   await touchMaintenancePerson(admin, r.slackUserId);
   // Photos from the form, by id (they may have waited through the duplicate check).
   const files: SlackFile[] = [];
@@ -297,7 +343,9 @@ async function submitRequest(
     requested_by_name: who.name,
     requested_by_slack_id: r.slackUserId,
     requested_by_user_id: who.userId,
-    urgency: r.urgency,
+    urgency: rating.urgency,
+    urgency_reason: rating.reason,
+    urgency_source: rating.source,
     photo_count: files.length,
     out_of_hours: r.outOfHours,
     created_at: r.now.toISOString(),

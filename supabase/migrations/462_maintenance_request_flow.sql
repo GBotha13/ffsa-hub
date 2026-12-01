@@ -16,6 +16,11 @@
 --     messages.
 --   • Four statuses (Submitted, Noted, In progress, Finished) use the
 --     existing values new / seen / in_progress / done: no status change here.
+--   • Urgency (Gideon, 1 Dec): the Hub rates every request (fixed rules, then
+--     Claude, then This week) and people no longer choose. Four levels:
+--     urgent / asap / this_week / when_you_can. The reason and who decided
+--     (rule, ai, default, lead) are kept; the Maintenance lead's changes are
+--     logged as 'urgency' updates.
 --
 -- Needs 438 and 442. Nothing is granted to signed-in users: only the
 -- service role (Slack interactions, crons) reads or writes
@@ -27,7 +32,9 @@
 --   DROP FUNCTION IF EXISTS public.ops_settings_rules_changed();
 --   (re-run 442's ops_items_owner_guard, then)
 --   ALTER TABLE public.ops_items DROP COLUMN IF EXISTS requester_dm_channel,
---     DROP COLUMN IF EXISTS requester_dm_ts;
+--     DROP COLUMN IF EXISTS requester_dm_ts, DROP COLUMN IF EXISTS urgency_reason,
+--     DROP COLUMN IF EXISTS urgency_source;
+--   (and put back 442's ops_items_urgency check and 438's ops_item_updates_kind check)
 --   ALTER TABLE public.ops_settings DROP COLUMN IF EXISTS maintenance_locations,
 --     DROP COLUMN IF EXISTS maintenance_rules_days, DROP COLUMN IF EXISTS maintenance_rules_changed_at,
 --     DROP COLUMN IF EXISTS maintenance_rules_post;
@@ -105,10 +112,31 @@ ALTER TABLE public.ops_maintenance_people ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.ops_maintenance_people FROM anon, authenticated;
 -- No policies: only the service role uses it.
 
--- ── 3. The requester's confirmation message ────────────────
+-- ── 3. The requester's confirmation message, and urgency ────
 ALTER TABLE public.ops_items
   ADD COLUMN IF NOT EXISTS requester_dm_channel text,
-  ADD COLUMN IF NOT EXISTS requester_dm_ts      text;
+  ADD COLUMN IF NOT EXISTS requester_dm_ts      text,
+  ADD COLUMN IF NOT EXISTS urgency_reason       text,
+  ADD COLUMN IF NOT EXISTS urgency_source       text;
+
+ALTER TABLE public.ops_items DROP CONSTRAINT IF EXISTS ops_items_urgency;
+ALTER TABLE public.ops_items ADD CONSTRAINT ops_items_urgency
+  CHECK (urgency IS NULL OR urgency IN ('urgent', 'asap', 'this_week', 'when_you_can'));
+
+DO $$ BEGIN
+  ALTER TABLE public.ops_items ADD CONSTRAINT ops_items_urgency_source
+    CHECK (urgency_source IS NULL OR urgency_source IN ('rule', 'ai', 'default', 'lead'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE public.ops_items ADD CONSTRAINT ops_items_urgency_reason_len
+    CHECK (urgency_reason IS NULL OR char_length(urgency_reason) <= 200);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- The lead's urgency changes go in the item's log.
+ALTER TABLE public.ops_item_updates DROP CONSTRAINT IF EXISTS ops_item_updates_kind;
+ALTER TABLE public.ops_item_updates ADD CONSTRAINT ops_item_updates_kind
+  CHECK (kind IN ('created', 'status', 'note', 'assign', 'due', 'urgency'));
 
 -- Whoever a request is given to can't move its confirmation message either
 -- (442's guard, plus the two new columns).
@@ -138,7 +166,9 @@ BEGIN
      OR NEW.photo_count IS DISTINCT FROM OLD.photo_count
      OR NEW.out_of_hours IS DISTINCT FROM OLD.out_of_hours
      OR NEW.requester_dm_channel IS DISTINCT FROM OLD.requester_dm_channel
-     OR NEW.requester_dm_ts IS DISTINCT FROM OLD.requester_dm_ts THEN
+     OR NEW.requester_dm_ts IS DISTINCT FROM OLD.requester_dm_ts
+     OR NEW.urgency_reason IS DISTINCT FROM OLD.urgency_reason
+     OR NEW.urgency_source IS DISTINCT FROM OLD.urgency_source THEN
     RAISE EXCEPTION 'Only the operations team can change this';
   END IF;
   RETURN NEW;

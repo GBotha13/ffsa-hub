@@ -12,7 +12,7 @@
           {
             "ul": [
               "The rules come first, on their own screen with \"I agree\", but only for someone who hasn't used the button for 10 days or more (first-timers included), and for everyone once after the rules change. Regular users go straight to the form.",
-              "The form: what's wrong, where (from a list, or \"Somewhere else\"), how urgent (Urgent, This week, When you can), and up to 3 photos.",
+              "The form: what's wrong, where (from a list, or \"Somewhere else\"), and up to 3 photos. People don't choose how urgent it is: the Hub rates it.",
               "If anything was logged for the same place in the last 10 days, the form asks \"Has this problem already been reported?\" and shows those requests with their date and status. The person chooses Cancel request or Submit new request. If nothing was logged there, it just sends."
             ]
           },
@@ -20,7 +20,24 @@
             "p": "Outside the Maintenance Crew's hours (Monday to Thursday 08:00–16:00, Friday 08:00–15:00), the form and the confirmation say when it will be handled: later today, first thing tomorrow, or first thing on Monday."
           },
           {
-            "p": "The person gets a confirmation message straight away. It always shows the current status (it updates itself, without an alert), and they get a new message when it's In progress and when it's Finished."
+            "p": "The person gets a confirmation message straight away with how urgent it is and when to expect it, and Gideon's note that the timeline is an estimate. It always shows the current status (it updates itself, without an alert), and they get a new message when it's In progress and when it's Finished."
+          },
+          {
+            "h": "How urgent it is"
+          },
+          {
+            "p": "The Hub rates every request, using the rules Gideon set from real requests:"
+          },
+          {
+            "ul": [
+              "Urgent (next 1–2 days): any water leak, however slow; no water at all or almost no pressure; brown or dirty water; fire, burning or a gas smell; no gas, hot water or power in a kitchen (including power that keeps tripping); a gate that won't lock or shut.",
+              "ASAP (next 2–4 days): no gas, hot water or power in a room or building; shower head broken off; blocked sink; wasp nest; gate stuck closed or not letting people out; broken gate keypad; kitchen with no filtered water; washing machines not working.",
+              "This week (next 5 days): broken light bulbs, a light falling off, cupboard hinges, a broken bunk bed beam.",
+              "When you can: small things like a curtain rod falling down."
+            ]
+          },
+          {
+            "p": "When no rule fits, the Hub can ask Claude to rate it from what was written, with a one-line reason (only while that's switched on; otherwise it's set to This week). The reason shows on the request post. The Maintenance lead can change any rating with one tap on the post; the change is logged with who made it, and the person's confirmation updates to the new timeline."
           },
           {
             "h": "What the team sees"
@@ -167,6 +184,11 @@
     ]
   },
   "changes": [
+    [
+      "2026-12-01",
+      "maintenance",
+      "Urgency is rated by the Hub, not chosen: four levels (Urgent, ASAP, This week, When you can) with what to expect, Gideon's rules, Claude for anything the rules don't cover, and a one-tap change for the Maintenance lead."
+    ],
     [
       "2026-12-01",
       "maintenance",

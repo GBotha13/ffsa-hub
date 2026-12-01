@@ -116,10 +116,10 @@ describe("the rules, then the form", () => {
     expect(blocks[blocks.length - 1].block_id).toBe("agree");
   });
 
-  it("the form asks the four questions, and shows the hours notice only out of hours", () => {
+  it("the form asks what, where and photos (the Hub rates urgency), and shows the hours notice only out of hours", () => {
     const open = requestForm({ outOfHours: false, notice: "Closed" });
     const ids = (open.blocks as { block_id?: string }[]).map((b) => b.block_id).filter(Boolean);
-    expect(ids).toEqual(["issue", "where", "urgency", "photo"]);
+    expect(ids).toEqual(["issue", "where", "photo"]);
     expect(JSON.stringify(open)).not.toContain("Closed");
     expect(JSON.stringify(requestForm({ outOfHours: true, notice: "Closed" }))).toContain("⏰ Closed");
   });
@@ -248,7 +248,6 @@ describe("request flow v2", () => {
     const view = duplicateView([item({ title: "Tap", location: "A7", status: "seen", created_at: "2026-11-30T08:00:00Z" })], {
       issue: "Tap drips",
       where: "A7",
-      urgency: "this_week",
       fileIds: [],
     });
     expect(view.callback_id).toBe(MAINT_DUP_VIEW);
@@ -288,7 +287,7 @@ describe("request flow v2", () => {
   it("offers the location list with Somewhere else", () => {
     const form = requestForm({ outOfHours: false, notice: "", locations: [{ group: "Block A", name: "A7" }] });
     const ids = (form.blocks as { block_id?: string }[]).map((b) => b.block_id).filter(Boolean);
-    expect(ids).toEqual(["issue", "where", "where_other", "urgency", "photo"]);
+    expect(ids).toEqual(["issue", "where", "where_other", "photo"]);
     expect(JSON.stringify(form)).toContain("Somewhere else");
   });
 });

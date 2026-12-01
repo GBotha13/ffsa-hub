@@ -37,6 +37,8 @@ function describe(u: UpdateRow): string {
       return u.owner?.display_name ? `gave it to ${u.owner.display_name}` : "took it off whoever had it";
     case "due":
       return u.due_to ? `set the date to ${dayLabel(u.due_to)}` : "cleared the date";
+    case "urgency":
+      return "changed the urgency";
     default:
       return "added a note";
   }
@@ -63,7 +65,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-3 px-5 py-5 text-[14px] md:px-8">
             <dt className="mono-label pt-0.5">Status</dt>
             <dd><StatusPill tone={STATUS_TONE[item.status]}>{ms ? MAINT_LABEL[ms] : STATUS_LABEL[item.status]}</StatusPill></dd>
-            {urgency && (<><dt className="mono-label pt-0.5">Urgency</dt><dd className={item.urgency === "urgent" ? "font-semibold text-ink" : "text-ink"}>{urgency}</dd></>)}
+            {urgency && (<><dt className="mono-label pt-0.5">Urgency</dt><dd className={item.urgency === "urgent" ? "font-semibold text-ink" : "text-ink"}>{urgency}{item.urgency_reason && <span className="font-normal text-[color:var(--text-tertiary)]"> · {item.urgency_reason}</span>}</dd></>)}
             {item.location && (<><dt className="mono-label pt-0.5">Where</dt><dd className="text-ink">{item.location}</dd></>)}
             <dt className="mono-label pt-0.5">Given to</dt>
             <dd className="text-ink">{item.owner_name ?? "Nobody yet"}</dd>

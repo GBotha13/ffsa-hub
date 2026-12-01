@@ -10,7 +10,7 @@ type Client = any;
 // ────────────────────────────────────────────────────────────
 
 export const ITEM_SELECT =
-  "id, area, title, details, location, status, owner_user_id, due_on, source, requested_by_name, requested_by_slack_id, requested_by_user_id, slack_channel, slack_ts, created_by, created_at, updated_at, last_activity_at, closed_at, urgency, photo_count, out_of_hours, requester_dm_channel, requester_dm_ts, owner:users!ops_items_owner_user_id_fkey(display_name, slack_user_id)";
+  "id, area, title, details, location, status, owner_user_id, due_on, source, requested_by_name, requested_by_slack_id, requested_by_user_id, slack_channel, slack_ts, created_by, created_at, updated_at, last_activity_at, closed_at, urgency, urgency_reason, urgency_source, photo_count, out_of_hours, requester_dm_channel, requester_dm_ts, owner:users!ops_items_owner_user_id_fkey(display_name, slack_user_id)";
 
 export function listOpenItems(supabase: Client, options?: { area?: string; ownerUserId?: string }) {
   let query = supabase.from("ops_items").select(ITEM_SELECT).is("closed_at", null).order("created_at", { ascending: false });
@@ -108,6 +108,8 @@ export function createItem(
     created_by?: string | null;
     created_at?: string;
     urgency?: string | null;
+    urgency_reason?: string | null;
+    urgency_source?: string | null;
     photo_count?: number;
     out_of_hours?: boolean;
   }
@@ -139,6 +141,9 @@ export function updateItem(
     photo_count: number;
     requester_dm_channel: string | null;
     requester_dm_ts: string | null;
+    urgency: string;
+    urgency_reason: string | null;
+    urgency_source: string;
   }>
 ) {
   return supabase.from("ops_items").update(patch).eq("id", id).select("id").single();
@@ -152,7 +157,7 @@ export type UpdateRow = {
   item_id: string;
   author_user_id: string | null;
   author_name?: string | null;
-  kind: "created" | "status" | "note" | "assign" | "due";
+  kind: "created" | "status" | "note" | "assign" | "due" | "urgency";
   status_to?: string | null;
   owner_to?: string | null;
   due_to?: string | null;

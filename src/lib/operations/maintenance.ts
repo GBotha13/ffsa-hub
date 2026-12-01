@@ -34,15 +34,30 @@ export const isMaintAction = (id: string) => id.startsWith("ops_m_");
 
 // ── Urgency ─────────────────────────────────────────────────
 
+// The Hub rates every request (maintenance-urgency.ts); people don't choose.
+// The timelines are what the person is told to expect (Gideon, 1 Dec).
 export const URGENCIES = [
-  { key: "urgent", label: "Urgent", hint: "Not safe, or no water / power", emoji: "🔴" },
-  { key: "this_week", label: "This week", hint: "Needs doing soon", emoji: "🟡" },
-  { key: "when_you_can", label: "When you can", hint: "No rush", emoji: "⚪" },
+  { key: "urgent", label: "Urgent", timeline: "within the next 1–2 days", emoji: "🔴" },
+  { key: "asap", label: "ASAP", timeline: "within the next 2–4 days", emoji: "🟠" },
+  { key: "this_week", label: "This week", timeline: "within the next 5 days", emoji: "🟡" },
+  { key: "when_you_can", label: "When you can", timeline: "as soon as the crew has availability", emoji: "⚪" },
 ] as const;
+
+/** Gideon's note under the level and timeline (his words, typos fixed). */
+export const TIMELINE_NOTE =
+  "This timeline is an estimate. Your request may be handled sooner or later than these times, as it depends on the availability of our crew. But please know that all requests are processed and followed up on daily, and we are doing our best to resolve the matter as soon as possible.";
 export type Urgency = (typeof URGENCIES)[number]["key"];
 export const isUrgency = (v: unknown): v is Urgency => URGENCIES.some((u) => u.key === v);
 const urgencyOf = (v: string | null | undefined) => URGENCIES.find((u) => u.key === v) ?? null;
 export const urgencyLabel = (v: string | null | undefined) => urgencyOf(v)?.label ?? null;
+
+/** "🟠 ASAP: expect it within the next 2–4 days." */
+export function urgencyLine(v: string | null | undefined): string | null {
+  const u = urgencyOf(v);
+  return u ? `${u.emoji} *${u.label}*: expect it ${u.timeline}.` : null;
+}
+
+export const MAINT_URGENCY = "ops_m_urg"; //        the lead's urgency dropdown on the post
 
 // ── The four statuses ───────────────────────────────────────
 
@@ -373,16 +388,6 @@ export function requestForm(opts: { outOfHours: boolean; notice: string; locatio
   blocks.push(
     {
       type: "input",
-      block_id: "urgency",
-      label: plain("How urgent is it?"),
-      element: {
-        type: "radio_buttons",
-        action_id: "v",
-        options: URGENCIES.map((u) => ({ text: plain(`${u.emoji} ${u.label}`), description: plain(u.hint), value: u.key })),
-      },
-    },
-    {
-      type: "input",
       block_id: "photo",
       optional: true,
       label: plain("Photos (optional)"),
@@ -403,7 +408,7 @@ export function requestForm(opts: { outOfHours: boolean; notice: string; locatio
 // Only when requests for the same location came in during the last 10 days.
 
 /** The request waiting on the duplicate check, carried in the view. */
-export type MaintDraft = { issue: string; where: string; urgency: string; fileIds: string[] };
+export type MaintDraft = { issue: string; where: string; fileIds: string[] };
 
 export const DUPLICATE_DAYS = 10;
 
@@ -438,9 +443,16 @@ export function duplicateView(matches: OpsItem[], draft: MaintDraft): Record<str
   };
 }
 
-/** What the form turns into once it's sent. */
-export function sentView(notice: string | null): Record<string, unknown> {
+/**
+ * What the form turns into once it's sent. With the level when the rules
+ * rated it straight away; when Claude is still rating it, the level comes in
+ * the confirmation message a moment later.
+ */
+export function sentView(notice: string | null, urgency: string | null = null): Record<string, unknown> {
   const blocks: Block[] = [section("*Thanks, your request is in.*")];
+  const line = urgencyLine(urgency);
+  if (line) blocks.push(section(line), context(esc(TIMELINE_NOTE)));
+  else blocks.push(section("You'll get a message in a moment saying how urgent it is and when to expect it."));
   if (notice) blocks.push(section(`⏰ ${esc(notice)}`));
   blocks.push(context("You'll get a Slack message when it's being worked on and when it's finished."));
   return { type: "modal", title: plain("Maintenance request"), close: plain("Close"), blocks };
@@ -480,6 +492,8 @@ export function confirmationMessage(item: OpsItem, notice: string | null): Messa
     section(text),
     context(`Sent ${whenAsked(item.created_at)} · Status: *${s ? MAINT_LABEL[s] : "Won't do"}*`),
   ];
+  const line = urgencyLine(item.urgency);
+  if (line) blocks.push(section(line), context(esc(TIMELINE_NOTE)));
   if (notice) blocks.push(section(`⏰ ${esc(notice)}`));
   blocks.push(context("The status above stays up to date. You'll get a message when it's being worked on and when it's finished."));
   return { text: text.replace(/\*/g, ""), blocks };
@@ -504,7 +518,8 @@ export function requestPost(item: OpsItem): Message {
     .filter(Boolean)
     .join(" · ");
 
-  const blocks: Block[] = [section(`🔧 *${esc(item.title)}*\n${line2}`), context(asked)];
+  const blocks: Block[] = [section(`🔧 *${esc(item.title)}*\n${line2}`, urgencySelect(item)), context(asked)];
+  if (item.urgency_reason) blocks.push(context(`Urgency: ${esc(item.urgency_reason)}${item.urgency_source === "ai" ? " (rated by the Hub; the lead can change it)" : ""}`));
   // The title is the first line of what they typed; show the rest.
   if (item.details && item.details.trim() !== item.title.trim()) blocks.push(section(quote(item.details)));
   const foot = [
@@ -526,6 +541,19 @@ export function requestPost(item: OpsItem): Message {
   blocks.push({ type: "actions", elements: actions });
 
   return { text: `Maintenance: ${item.title}${item.location ? ` (${item.location})` : ""}`, blocks };
+}
+
+/** The Maintenance lead's one-tap urgency change, on the post. */
+function urgencySelect(item: OpsItem): Block {
+  const option = (u: (typeof URGENCIES)[number]) => ({ text: plain(`${u.emoji} ${u.label}`), value: `${u.key}|${item.id}` });
+  const current = URGENCIES.find((u) => u.key === item.urgency);
+  return {
+    type: "static_select",
+    action_id: MAINT_URGENCY,
+    placeholder: plain("Urgency"),
+    options: URGENCIES.map(option),
+    ...(current ? { initial_option: option(current) } : {}),
+  };
 }
 
 // ── The WhatsApp copy ───────────────────────────────────────
