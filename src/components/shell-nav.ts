@@ -145,6 +145,9 @@ export function buildShellNav(
     "finance",
     "bookings",
     "fleet",
+    // docs/operations-plan.md: moves under Departments once Operations is set
+    // up there as a department; until then it's a work tool.
+    "operations",
     "org-chart",
     "staff-decisions",
     "records-library",

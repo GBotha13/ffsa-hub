@@ -40,6 +40,8 @@ import {
   displayName,
 } from "@/lib/prayer-room/booking-alerts";
 import { isVehicleAction } from "@/lib/vehicles/slack-alerts";
+import { isOpsAction } from "@/lib/operations/messages";
+import { handleOpsInteraction, isOpsView, type OpsInteraction } from "@/lib/operations/slack";
 import { handleVehicleInteraction, isVehicleView, type VehicleInteraction } from "@/lib/vehicles/slack-interactions";
 import { handleLeaveInteraction, isLeaveInteraction, type LeaveInteraction } from "@/lib/people-manager/slack-interactions";
 
@@ -142,6 +144,14 @@ export async function POST(request: Request) {
   // ── People Manager leave approvals (lib/slack/leave-approval) ──
   if (isLeaveInteraction(payload)) {
     return handleLeaveInteraction(admin, payload as unknown as LeaveInteraction);
+  }
+
+  // ── Operations: the ⋯ menu on items and its modal (lib/operations/slack) ──
+  if (
+    isOpsView(payload.view?.callback_id) ||
+    (payload.type === "block_actions" && payload.actions?.[0] && isOpsAction(payload.actions[0].action_id))
+  ) {
+    return handleOpsInteraction(admin, payload as unknown as OpsInteraction);
   }
 
   // ── the "Other…" modal ──

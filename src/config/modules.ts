@@ -25,6 +25,7 @@ import {
   Car,
   ClipboardList,
   ShoppingBag,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -123,6 +124,16 @@ export const ADMIN_MODULES: ModuleDefinition[] = [
     icon: ShoppingBag,
     description: "Products, reviews and merch, orders and fulfilment",
     requiredRoles: ["super_admin", "admin"], // others via store.manage / store.view
+  },
+  {
+    // docs/operations-plan.md — maintenance requests from Slack, the 07:00
+    // area messages, the weekly summary and the Wednesday meeting.
+    id: "operations",
+    label: "Operations",
+    href: "/operations",
+    icon: Wrench,
+    description: "Maintenance and the other operations areas: what needs attention, the week, the meeting",
+    requiredRoles: ["super_admin", "admin"], // + Operations department members, + operations.team helpers
   },
   {
     id: "schools",

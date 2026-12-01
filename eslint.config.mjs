@@ -52,6 +52,8 @@ const adminImportAllowlist = [
   "src/app/\\(admin\\)/ministry/\\[id\\]/page.tsx",
   "src/app/\\(admin\\)/ministry/\\(index\\)/page.tsx",
   "src/app/\\(admin\\)/ministry/staff/\\[userId\\]/page.tsx",
+  // Operations: names and ids of who a task can go to, read after the team check.
+  "src/app/\\(admin\\)/operations/context.ts",
   "src/app/\\(admin\\)/org-chart/import/page.tsx",
   "src/app/\\(admin\\)/org-chart/page.tsx",
   "src/app/\\(admin\\)/prayer-room/\\(index\\)/page.tsx",
@@ -101,6 +103,8 @@ const adminImportAllowlist = [
   "src/lib/evangelism/http.ts",
   "src/lib/finance/donor-statements-server.ts",
   "src/lib/google/calendar.ts",
+  // Operations: Slack button presses change an item with the service role.
+  "src/lib/operations/change.ts",
   "src/lib/outreach/cash-alerts.ts",
   "src/lib/prayer-room/booking-alerts.ts",
   "src/lib/push/notify.ts",
