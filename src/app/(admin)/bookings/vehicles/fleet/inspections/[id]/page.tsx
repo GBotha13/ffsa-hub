@@ -139,7 +139,7 @@ export default async function InspectionPage({ params }: { params: Promise<{ id:
                 <a href={fileUrl(f.id)} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] underline">
                   {(f.type || "").startsWith("image/") ? `Photo: ${f.name || "image"}` : f.name || "Document"}
                 </a>
-                {f.added && <span className="ml-2 text-[12px] text-[#55524A]">added {fmtDate(f.added)}</span>}
+                {f.added && <span className="ml-2 text-[13px] text-[#55524A]">added {fmtDate(f.added)}</span>}
               </li>
             ))}
           </ul>

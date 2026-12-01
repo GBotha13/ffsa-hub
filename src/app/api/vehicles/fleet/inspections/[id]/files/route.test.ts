@@ -15,7 +15,13 @@ vi.mock("@/lib/fleet/api", async (orig) => ({
 vi.mock("@/lib/fleet/rules", async (orig) => ({ ...(await orig<object>()), todayInSA: () => "2026-12-01" }));
 vi.mock("@/services/fleet", () => ({
   getFleetInspection: async () => ({ data: row, error: null }),
-  getFleetFile: async (_s: unknown, id: string) => ({ data: id === fid(9) ? null : { id, content_type: id === fid(1) ? "image/jpeg" : "application/pdf", name: "Invoice.pdf" }, error: null }),
+  getFleetFile: async (_s: unknown, id: string) => ({
+    data:
+      id === fid(9)
+        ? null
+        : { id, content_type: id === fid(1) ? "image/jpeg" : "application/pdf", name: "Invoice.pdf", owner_type: id === fid(7) ? "visit" : "inspection", owner_id: id === fid(8) ? "00000000-0000-0000-0000-0000000000b2" : I },
+    error: null,
+  }),
   updateFleetInspectionFiles: vi.fn(async (_s: unknown, _id: string, f: unknown) => (updates.push(f), { data: { id: I }, error: null })),
 }));
 
@@ -37,6 +43,9 @@ describe("POST …/inspections/[id]/files", () => {
   });
   it("refuses a file that doesn't exist, an unknown inspection, and viewers", async () => {
     expect((await post({ files: [fid(9)] })).status).toBe(400);
+    // Only files uploaded for this inspection (Jack's review of #794).
+    expect((await post({ files: [fid(7)] })).status).toBe(400); // a workshop visit's file
+    expect((await post({ files: [fid(8)] })).status).toBe(400); // another inspection's file
     row = null;
     expect((await post({ files: [fid(1)] })).status).toBe(404);
     canManage = false;

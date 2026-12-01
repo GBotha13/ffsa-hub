@@ -7,7 +7,8 @@ import { getFleetFile, getFleetInspection, updateFleetInspectionFiles } from "@/
 
 // POST /api/vehicles/fleet/inspections/[id]/files — add photos and documents to a saved
 // inspection (Gideon, 1 Dec 2026). Body: { files: [fileId, …] }, ids from
-// /api/vehicles/fleet/files. Only the inspection's docs and extra lists change; the results,
+// /api/vehicles/fleet/files, uploaded for this inspection (owner inspection / its id: any
+// other Fleet file is refused, Jack's review of #794). Only its docs and extra lists change; the results,
 // and anything already attached, stay as they were. Fleet managers only.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await fleetAuth("manage");
@@ -24,7 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const files: UploadedFile[] = [];
   for (const fid of ids) {
     const { data: f } = await getFleetFile(auth.supabase, fid);
-    if (!f) return bad("That file couldn’t be found. Upload it again.");
+    // Only files uploaded for this inspection (Jack's review of #794), not any Fleet file id.
+    if (!f || f.owner_type !== "inspection" || f.owner_id !== id) return bad("That file couldn’t be found. Upload it again.");
     files.push({ id: f.id, content_type: f.content_type || "", name: f.name });
   }
   const ins = inspectionFromRow(row);

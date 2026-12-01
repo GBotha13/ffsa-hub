@@ -10,6 +10,9 @@ import { toast } from "sonner";
 import { fleetFetch, uploadFleetFile } from "../../_components/client-api";
 import { UploadButton } from "../../[vehicleId]/inspect/point";
 
+// The same types the upload route accepts (api/vehicles/fleet/files ALLOWED; Jack's review of #794).
+export const INSPECTION_FILE_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,application/pdf";
+
 export function AddInspectionFiles({ inspectionId }: { inspectionId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -30,5 +33,5 @@ export function AddInspectionFiles({ inspectionId }: { inspectionId: string }) {
     }
   }
 
-  return <UploadButton label="Add photo or document" accept="image/*,application/pdf" multiple busy={busy} onFiles={add} />;
+  return <UploadButton label="Add photo or document" accept={INSPECTION_FILE_TYPES} multiple busy={busy} onFiles={add} />;
 }
