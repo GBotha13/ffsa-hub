@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OpsItem } from "./areas";
 import {
+  MAINT_DUP_VIEW,
   MAINT_PICK,
   MAINT_RULES_VIEW,
   activeGroups,
@@ -18,6 +19,15 @@ import {
   rulesView,
   whatsappText,
   whenWords,
+  confirmationMessage,
+  duplicateView,
+  isRulesPostTime,
+  locationsText,
+  needsRules,
+  normLocation,
+  parseLocationsText,
+  sameLocation,
+  whatsappMessage,
 } from "./maintenance";
 
 let n = 0;
@@ -85,10 +95,10 @@ describe("crew hours (Mon–Thu 08:00–16:00, Fri 08:00–15:00)", () => {
   });
 });
 
-describe("three statuses", () => {
+describe("four statuses", () => {
   it("maps the six database statuses", () => {
-    expect(maintStatus("new")).toBe("not_started");
-    expect(maintStatus("seen")).toBe("not_started");
+    expect(maintStatus("new")).toBe("submitted");
+    expect(maintStatus("seen")).toBe("noted");
     expect(maintStatus("in_progress")).toBe("in_progress");
     expect(maintStatus("more_time")).toBe("in_progress");
     expect(maintStatus("done")).toBe("finished");
@@ -126,9 +136,11 @@ describe("the request post and its WhatsApp copy", () => {
     expect(JSON.stringify(msg.blocks)).toContain("2 photos in the thread");
   });
 
-  it("offers the two statuses it isn't in", () => {
+  it("offers only the steps still ahead of it", () => {
     const actions = requestPost(it1).blocks.find((b) => b.type === "actions") as { elements: { text: { text: string } }[] };
-    expect(actions.elements.map((e) => e.text.text)).toEqual(["In progress", "Finished", "Add a note", "Open in Hub"]);
+    expect(actions.elements.map((e) => e.text.text)).toEqual(["Noted", "In progress", "Finished", "Add a note", "Open in Hub"]);
+    const later = requestPost({ ...it1, status: "in_progress" }).blocks.find((b) => b.type === "actions") as { elements: { text: { text: string } }[] };
+    expect(later.elements.map((e) => e.text.text)).toEqual(["Finished", "Add a note", "Open in Hub"]);
   });
 
   it("is plain text for WhatsApp", () => {
@@ -147,7 +159,7 @@ describe("the 07:00 follow-up", () => {
 
   it("groups, oldest first, with ages", () => {
     const g = activeGroups([fresh, busy, old, done]);
-    expect(g.notStarted.map((i) => i.title)).toEqual(["Old one", "New one"]);
+    expect(g.submitted.map((i) => i.title)).toEqual(["Old one", "New one"]);
     expect(g.inProgress.map((i) => i.title)).toEqual(["Busy"]);
     expect(ageWords(old.created_at, NOW)).toBe("17 days");
     expect(ageWords("2026-11-26T04:00:00Z", NOW)).toBe("today");
@@ -165,7 +177,7 @@ describe("the 07:00 follow-up", () => {
 
   it("gives the crew a numbered list, in progress first", () => {
     expect(crewListText([fresh, busy, old], NOW)).toBe(
-      ["🔧 Maintenance – Thu 26 Nov", "", "IN PROGRESS", "1. Busy – A6 (6 days)", "", "NOT STARTED", "2. Old one – A6 (17 days)", "3. New one – A6 (1 day)"].join("\n")
+      ["🔧 Maintenance – Thu 26 Nov", "", "IN PROGRESS", "1. Busy – A6 (6 days)", "", "NOT STARTED YET", "2. Old one – A6 (17 days)", "3. New one – A6 (1 day)"].join("\n")
     );
     expect(crewListText([done], NOW)).toBeNull();
   });
@@ -190,5 +202,93 @@ describe("the monthly report", () => {
 
   it("bounds a month in SAST", () => {
     expect(monthBounds("2026-12")).toEqual({ start: "2026-11-30T22:00:00.000Z", end: "2026-12-31T22:00:00.000Z" });
+  });
+});
+
+describe("request flow v2", () => {
+  const NOW = new Date("2026-12-01T08:00:00Z");
+  const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
+
+  it("shows the rules only when needed", () => {
+    const changed = daysAgo(30);
+    expect(needsRules(null, changed, 10, NOW)).toBe(true); // first time
+    expect(needsRules({ last_used_at: daysAgo(3), rules_agreed_at: daysAgo(20) }, changed, 10, NOW)).toBe(false); // regular
+    expect(needsRules({ last_used_at: daysAgo(10), rules_agreed_at: daysAgo(20) }, changed, 10, NOW)).toBe(true); // 10 days away
+    expect(needsRules({ last_used_at: daysAgo(1), rules_agreed_at: daysAgo(40) }, changed, 10, NOW)).toBe(true); // rules changed since
+  });
+
+  it("reads and writes the location list, with groups", () => {
+    const list = parseLocationsText("Block A:\nA6\nA7\n\nKitchens:\nOG Kitchen\nog kitchen\n");
+    expect(list).toEqual([
+      { group: "Block A", name: "A6" },
+      { group: "Block A", name: "A7" },
+      { group: "Kitchens", name: "OG Kitchen" },
+    ]);
+    expect(locationsText(list)).toBe("Block A:\nA6\nA7\n\nKitchens:\nOG Kitchen");
+  });
+
+  it("treats the same place written differently as one", () => {
+    expect(normLocation("Room A7")).toBe(normLocation("a 7"));
+    expect(normLocation("OG kitchen ")).toBe(normLocation("OG Kitchen"));
+    expect(normLocation("A7")).not.toBe(normLocation("A17"));
+  });
+
+  it("finds requests for the same place in the last 10 days only", () => {
+    const items = [
+      item({ title: "Tap", location: "Room A7", created_at: daysAgo(2) }),
+      item({ title: "Old", location: "A7", created_at: daysAgo(11) }),
+      item({ title: "Other room", location: "A6", created_at: daysAgo(1) }),
+      item({ title: "Bulb", location: "A7", status: "done", closed_at: daysAgo(1), created_at: daysAgo(5) }),
+    ];
+    expect(sameLocation(items, "a7", NOW).map((i) => i.title)).toEqual(["Tap", "Bulb"]);
+    expect(sameLocation(items, "B2", NOW)).toEqual([]);
+  });
+
+  it("asks before sending a possible duplicate, with only Cancel request / Submit new request", () => {
+    const view = duplicateView([item({ title: "Tap", location: "A7", status: "seen", created_at: "2026-11-30T08:00:00Z" })], {
+      issue: "Tap drips",
+      where: "A7",
+      urgency: "this_week",
+      fileIds: [],
+    });
+    expect(view.callback_id).toBe(MAINT_DUP_VIEW);
+    expect((view.submit as { text: string }).text).toBe("Submit new request");
+    expect((view.close as { text: string }).text).toBe("Cancel request");
+    expect(JSON.stringify(view.blocks)).toContain("Has this problem already been reported?");
+    expect(JSON.stringify(view.blocks)).toContain("Mon 30 Nov · Noted");
+    expect(JSON.parse(view.private_metadata as string).issue).toBe("Tap drips");
+  });
+
+  it("puts Sent to WhatsApp under the copy, then who sent it", () => {
+    const it2 = item({ title: "No hot water", location: "A7" });
+    expect(JSON.stringify(whatsappMessage(it2).blocks)).toContain(`"value":"noted|${it2.id}"`);
+    const done = whatsappMessage(it2, { name: "HE Steyn", at: "2026-12-01T09:05:00Z" });
+    expect(JSON.stringify(done.blocks)).toContain("✓ Sent to WhatsApp by HE Steyn");
+    expect(JSON.stringify(done.blocks)).not.toContain('"type":"actions"');
+  });
+
+  it("keeps the current status in the confirmation", () => {
+    expect(JSON.stringify(confirmationMessage(item({ status: "seen" }), null).blocks)).toContain("Status: *Noted*");
+  });
+
+  it("lists Submitted, Noted and In progress in the follow-up", () => {
+    const msg = followupMessage([item({ status: "new" }), item({ status: "seen" }), item({ status: "in_progress" })], [], NOW);
+    const text = JSON.stringify(msg.blocks);
+    expect(text.indexOf("SUBMITTED")).toBeLessThan(text.indexOf("NOTED"));
+    expect(text.indexOf("NOTED")).toBeLessThan(text.indexOf("IN PROGRESS"));
+  });
+
+  it("posts the rules on the first Monday of the month, from 12:00", () => {
+    expect(isRulesPostTime(new Date("2026-12-07T10:00:00Z"))).toBe(true); // Mon 7 Dec 12:00 SAST
+    expect(isRulesPostTime(new Date("2026-12-07T09:59:00Z"))).toBe(false); // 11:59
+    expect(isRulesPostTime(new Date("2026-12-14T10:00:00Z"))).toBe(false); // second Monday
+    expect(isRulesPostTime(new Date("2026-12-08T10:00:00Z"))).toBe(false); // Tuesday
+  });
+
+  it("offers the location list with Somewhere else", () => {
+    const form = requestForm({ outOfHours: false, notice: "", locations: [{ group: "Block A", name: "A7" }] });
+    const ids = (form.blocks as { block_id?: string }[]).map((b) => b.block_id).filter(Boolean);
+    expect(ids).toEqual(["issue", "where", "where_other", "urgency", "photo"]);
+    expect(JSON.stringify(form)).toContain("Somewhere else");
   });
 });

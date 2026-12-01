@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AREA_KEYS } from "@/lib/operations/areas";
-import { DAY_NAMES, hoursFrom } from "@/lib/operations/maintenance";
+import { DAY_NAMES, hoursFrom, parseLocationsText } from "@/lib/operations/maintenance";
 import { hasAdminRole, isMaintenanceLead } from "@/lib/operations/access";
 import { updateSettings } from "@/services/operations";
 
@@ -57,6 +57,12 @@ export async function PATCH(request: Request) {
     }
   }
 
+  // Request flow v2 (migration 462)
+  const locations = typeof m.locations_text === "string" ? parseLocationsText(m.locations_text.slice(0, 20000)) : [];
+  if (locations.length > 400) return NextResponse.json({ error: "Up to 400 locations" }, { status: 400 });
+  const rulesDays = Number.isInteger(m.rules_days) && m.rules_days >= 0 && m.rules_days <= 365 ? (m.rules_days as number) : null;
+  if (rulesDays === null) return NextResponse.json({ error: "Days before the rules show again: 0 to 365" }, { status: 400 });
+
   const { error } = await updateSettings(supabase, {
     maintenance_intake_channel: intake,
     ...(isAdmin ? { ops_channel: ops, area_channels: areaChannels } : {}),
@@ -66,6 +72,9 @@ export async function PATCH(request: Request) {
     maintenance_rules: rules,
     maintenance_hours_notice: notice,
     maintenance_hours: hours,
+    maintenance_locations: locations,
+    maintenance_rules_days: rulesDays,
+    maintenance_rules_post: m.rules_post !== false,
   });
   if (error) {
     const denied = error.code === "PGRST116" || error.code === "42501";

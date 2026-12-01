@@ -71,6 +71,18 @@ The Slack Workflow is replaced. Slack stays the front door; the Hub owns the but
 
 Go-live: apply 438–443 in order (415–419 are already on the live database under their old numbers, and 438–442 are safe to run on top of them); give the Hub bot `files:read` and `files:write`; add it to `#maintenance-followup`; set the channels and people in settings; post and pin the button; then unpublish the old Slack workflow.
 
+### Changed 30 Nov 2026 (Gideon): request flow v2 (migration 462)
+
+Built to make the button easier than typing in the channel, and to stop duplicates.
+
+- **Rules only when needed:** on their own screen with "I agree", for anyone who hasn't used the button for 10+ days (first-timers included), and for everyone once after the rules change. The 10 days is a setting.
+- **The form:** what's wrong, **where from a list** (grouped, editable in Slack settings; "Somewhere else" with a box), urgency, photos. The list is a simple one for now and moves to the rooms register (Buildings & spaces) later.
+- **Duplicate check:** if anything was logged for the same place in the last 10 days, "Has this problem already been reported?" lists those requests with date and status, then **Cancel request** or **Submit new request**. Nothing else (no "follow"). Same place only; "Room A7", "a7" and "A 7" count as one.
+- **Four statuses:** Submitted → **Noted** (sent to the crew's WhatsApp; set with **✓ Sent to WhatsApp** under the copy in the thread) → In progress → Finished. Same database values as before (new / seen / in_progress / done).
+- **The person who asked:** no message at Noted, but their confirmation message is edited in place to show the current status. New messages at In progress and Finished, as before.
+- **General messages:** `#maintenance-requests` stays open; the Hub never reads it.
+- **Monthly rules post:** first Monday of the month at 12:00 SAST (after the Monday staff meeting), no @channel. Can be turned off in settings.
+
 ## Transportation and equipment
 
 - Fleet inspections done today → tomorrow's morning message carries a short report per vehicle: what was found, any damage, what's now out of action.

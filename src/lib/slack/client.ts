@@ -48,6 +48,7 @@ const FORM_ENCODED_METHODS = new Set([
   "conversations.history",
   "files.getUploadURLExternal",
   "files.completeUploadExternal",
+  "files.info",
 ]);
 
 async function callSlack<T = Record<string, unknown>>(
@@ -233,6 +234,15 @@ export async function uploadFile(args: {
       thread_ts: args.thread_ts,
     },
     args.bot
+  );
+}
+
+/** A file's details (download URL) by id. Needs files:read. */
+export function fileInfo(fileId: string, bot?: SlackBotId) {
+  return callSlack<{ file?: { id: string; name?: string; url_private_download?: string; url_private?: string } }>(
+    "files.info",
+    { file: fileId },
+    bot
   );
 }
 

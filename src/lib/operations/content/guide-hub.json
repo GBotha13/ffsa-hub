@@ -11,30 +11,31 @@
           },
           {
             "ul": [
-              "Every time, the guidelines and rules come first, on their own screen. \"I agree\" sits under the last rule, so they have to scroll through them all to tick it. Only then does the form open.",
-              "What's wrong, where it is, and how urgent (Urgent, This week, When you can).",
-              "Up to 3 photos, if they want."
+              "The rules come first, on their own screen with \"I agree\", but only for someone who hasn't used the button for 10 days or more (first-timers included), and for everyone once after the rules change. Regular users go straight to the form.",
+              "The form: what's wrong, where (from a list, or \"Somewhere else\"), how urgent (Urgent, This week, When you can), and up to 3 photos.",
+              "If anything was logged for the same place in the last 10 days, the form asks \"Has this problem already been reported?\" and shows those requests with their date and status. The person chooses Cancel request or Submit new request. If nothing was logged there, it just sends."
             ]
           },
           {
-            "p": "Outside the Maintenance Crew's hours (Monday to Thursday 08:00–16:00, Friday 08:00–15:00), the form and the confirmation tell them when the crew works and when it will be handled: later today, first thing tomorrow, or first thing on Monday."
+            "p": "Outside the Maintenance Crew's hours (Monday to Thursday 08:00–16:00, Friday 08:00–15:00), the form and the confirmation say when it will be handled: later today, first thing tomorrow, or first thing on Monday."
           },
           {
-            "p": "The person gets a Slack message straight away confirming the request, then another when it's in progress and when it's finished."
+            "p": "The person gets a confirmation message straight away. It always shows the current status (it updates itself, without an alert), and they get a new message when it's In progress and when it's Finished."
           },
           {
             "h": "What the team sees"
           },
           {
-            "p": "Each request is posted in #maintenance-request-submissions: what's wrong first, then where and how urgent, then who asked and when. Under it are buttons for the status and Add a note. In its thread are the photos and a plain-text copy to paste into the crew's WhatsApp group (the crew aren't on Slack)."
+            "p": "Each request is posted in #maintenance-request-submissions: what's wrong first, then where and how urgent, then who asked and when, with buttons for the next status and Add a note. In its thread are the photos and the plain-text copy for the crew's WhatsApp group (the crew aren't on Slack), with a ✓ Sent to WhatsApp button under it."
           },
           {
-            "h": "Three statuses"
+            "h": "Four statuses"
           },
           {
             "ul": [
-              "Not started.",
-              "In progress.",
+              "Submitted: it has just come in.",
+              "Noted: it has been sent to the crew's WhatsApp group. Copy the text, paste it in WhatsApp, then tap ✓ Sent to WhatsApp.",
+              "In progress: the crew has said what they'll do.",
               "Finished: it drops off the next morning's list but is kept, for the monthly report."
             ]
           },
@@ -46,6 +47,12 @@
           },
           {
             "p": "The people listed under Slack settings (now Gideon, HE Steyn, Dylan RDJ and Michelle Strydom) and the operations team. Their Slack must be linked to their Hub profile."
+          },
+          {
+            "h": "General messages"
+          },
+          {
+            "p": "#maintenance-requests stays open for general messages and bigger updates; the Hub doesn't read it. Start a message with @channel only when everyone must see it. On the first Monday of each month at 12:00 the Hub posts the rules there, without @channel."
           }
         ]
       },
@@ -57,7 +64,7 @@
             "h": "07:00, Monday to Friday"
           },
           {
-            "p": "The maintenance follow-up goes to #maintenance-followup: every active request, Not started then In progress, oldest first, with how many days it has been waiting. Each line has a dropdown to set Not started, In progress or Finished. Underneath is what was finished since the last message."
+            "p": "The maintenance follow-up goes to #maintenance-followup: every active request, grouped Submitted, Noted and In progress, oldest first, with how many days it has been waiting. Each line has a dropdown to change the status. Underneath is what was finished since the last message."
           },
           {
             "p": "In its thread is the day's list for the crew, numbered, ready to paste into WhatsApp."
@@ -84,7 +91,7 @@
         "title": "Settings (admins and the Maintenance lead)",
         "blocks": [
           {
-            "p": "Operations → Slack settings holds the request channel, where the button goes, the follow-up channel, who can change statuses, the rules shown before the form, the crew's hours and the out-of-hours message. Change them there; no code change is needed."
+            "p": "Operations → Slack settings holds the request channel, where the button goes, the follow-up channel, who can change statuses, the rules, how many days before the rules show again (10), the monthly rules post, the crew's hours, the out-of-hours message and the list of locations. Change them there; no code change is needed."
           },
           {
             "p": "The Maintenance lead can open it as well as admins. Being the Maintenance lead is a permission given on the person's Hub profile (Users & Roles → Operations → Maintenance lead), given for everything, not for one program. The lead sees and saves only the maintenance part; the weekly summary channel and the other areas' 07:00 channels stay with admins."
@@ -160,6 +167,11 @@
     ]
   },
   "changes": [
+    [
+      "2026-12-01",
+      "maintenance",
+      "New request flow: rules only when needed, a location list, a check for requests already logged for the same place, four statuses (Submitted, Noted, In progress, Finished) with ✓ Sent to WhatsApp, a confirmation that shows the current status, and a monthly rules post."
+    ],
     [
       "2026-11-30",
       "maintenance",

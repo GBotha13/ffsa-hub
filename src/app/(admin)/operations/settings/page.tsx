@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Masthead, MastheadAction, SectionBar } from "@/components/ffsa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isMaintenanceLead } from "@/lib/operations/access";
-import { DEFAULT_NOTICE, hoursFrom } from "@/lib/operations/maintenance";
+import { DEFAULT_NOTICE, hoursFrom, locationsFrom, locationsText } from "@/lib/operations/maintenance";
 import { getSettings } from "@/services/operations";
 import { opsContext } from "../context";
 import { MaintenanceSlackButtons, SettingsForm } from "../ops-forms";
@@ -61,6 +61,9 @@ export default async function OpsSettingsPage() {
             rules: data?.maintenance_rules ?? "",
             hours_notice: data?.maintenance_hours_notice ?? DEFAULT_NOTICE,
             hours: hoursFrom(data?.maintenance_hours),
+            locations_text: locationsText(locationsFrom(data?.maintenance_locations)),
+            rules_days: Number(data?.maintenance_rules_days ?? 10),
+            rules_post: data?.maintenance_rules_post !== false,
           }}
           slackPeople={slackPeople}
           channelsEditable={isAdmin}

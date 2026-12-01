@@ -10,7 +10,7 @@ type Client = any;
 // ────────────────────────────────────────────────────────────
 
 export const ITEM_SELECT =
-  "id, area, title, details, location, status, owner_user_id, due_on, source, requested_by_name, requested_by_slack_id, requested_by_user_id, slack_channel, slack_ts, created_by, created_at, updated_at, last_activity_at, closed_at, urgency, photo_count, out_of_hours, owner:users!ops_items_owner_user_id_fkey(display_name, slack_user_id)";
+  "id, area, title, details, location, status, owner_user_id, due_on, source, requested_by_name, requested_by_slack_id, requested_by_user_id, slack_channel, slack_ts, created_by, created_at, updated_at, last_activity_at, closed_at, urgency, photo_count, out_of_hours, requester_dm_channel, requester_dm_ts, owner:users!ops_items_owner_user_id_fkey(display_name, slack_user_id)";
 
 export function listOpenItems(supabase: Client, options?: { area?: string; ownerUserId?: string }) {
   let query = supabase.from("ops_items").select(ITEM_SELECT).is("closed_at", null).order("created_at", { ascending: false });
@@ -50,6 +50,40 @@ export function listMaintenanceForReport(supabase: Client, start: string, end: s
     .or(`closed_at.is.null,closed_at.gte.${start}`)
     .order("created_at", { ascending: true })
     .limit(2000);
+}
+
+/** Maintenance requests that came in since `sinceIso`, any status (the duplicate check). */
+export function listMaintenanceSince(supabase: Client, sinceIso: string) {
+  return supabase
+    .from("ops_items")
+    .select(ITEM_SELECT)
+    .eq("area", "maintenance")
+    .gte("created_at", sinceIso)
+    .order("created_at", { ascending: false })
+    .limit(500);
+}
+
+// ── Who has used the request flow (migration 462, service role only) ──
+
+export function getMaintenancePerson(admin: Client, slackUserId: string) {
+  return admin
+    .from("ops_maintenance_people")
+    .select("slack_user_id, last_used_at, rules_agreed_at")
+    .eq("slack_user_id", slackUserId)
+    .maybeSingle();
+}
+
+export function touchMaintenancePerson(admin: Client, slackUserId: string, opts: { agreed?: boolean } = {}) {
+  const now = new Date().toISOString();
+  return admin.from("ops_maintenance_people").upsert(
+    {
+      slack_user_id: slackUserId,
+      last_used_at: now,
+      updated_at: now,
+      ...(opts.agreed ? { rules_agreed_at: now } : {}),
+    },
+    { onConflict: "slack_user_id" }
+  );
 }
 
 export function getItem(supabase: Client, id: string) {
@@ -103,6 +137,8 @@ export function updateItem(
     slack_channel: string | null;
     slack_ts: string | null;
     photo_count: number;
+    requester_dm_channel: string | null;
+    requester_dm_ts: string | null;
   }>
 ) {
   return supabase.from("ops_items").update(patch).eq("id", id).select("id").single();
@@ -156,10 +192,15 @@ export type OpsSettings = {
   maintenance_hours_notice: string;
   /** Crew hours by weekday, SAST: {"1": {"open": "08:00", "close": "16:00"}, …} */
   maintenance_hours: Record<string, { open: string; close: string }>;
+  // Request flow v2 (migration 462)
+  maintenance_locations: { group: string; name: string }[];
+  maintenance_rules_days: number;
+  maintenance_rules_changed_at: string;
+  maintenance_rules_post: boolean;
 };
 
 const SETTINGS_SELECT =
-  "maintenance_intake_channel, ops_channel, area_channels, last_intake_ts, maintenance_button_channel, maintenance_button_ts, maintenance_followup_channel, maintenance_status_user_ids, maintenance_rules, maintenance_hours_notice, maintenance_hours";
+  "maintenance_intake_channel, ops_channel, area_channels, last_intake_ts, maintenance_button_channel, maintenance_button_ts, maintenance_followup_channel, maintenance_status_user_ids, maintenance_rules, maintenance_hours_notice, maintenance_hours, maintenance_locations, maintenance_rules_days, maintenance_rules_changed_at, maintenance_rules_post";
 
 export function getSettings(supabase: Client) {
   return supabase
@@ -243,7 +284,7 @@ export function getUserBrief(admin: Client, userId: string) {
 // Sent-message logs (admin client)
 // ────────────────────────────────────────────────────────────
 
-export type DigestKind = "morning" | "weekly" | "recap" | "followup";
+export type DigestKind = "morning" | "weekly" | "recap" | "followup" | "rules_post";
 
 export function lastDigest(admin: Client, kind: DigestKind, area?: string) {
   let query = admin.from("ops_digest_log").select("sent_at").eq("kind", kind).order("sent_at", { ascending: false }).limit(1);

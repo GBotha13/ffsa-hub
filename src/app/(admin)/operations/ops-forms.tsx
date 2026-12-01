@@ -164,7 +164,8 @@ export function AddItemForm({ people, defaultArea = "maintenance", via = "hub" }
 const QUICK: ItemStatus[] = ["seen", "in_progress", "more_time", "done", "wont_do"];
 // Maintenance uses three words (migration 442); Won't do stays for the Hub.
 const MAINT_QUICK: [ItemStatus, string][] = [
-  ["new", "Not started"],
+  ["new", "Submitted"],
+  ["seen", "Noted"],
   ["in_progress", "In progress"],
   ["done", "Finished"],
   ["wont_do", "Won't do"],
@@ -220,7 +221,7 @@ export function ItemUpdateForm({
               key={s}
               type="button"
               onClick={() => setNext(next === s ? null : s)}
-              disabled={s === status || (area === "maintenance" && s === "new" && status === "seen")}
+              disabled={s === status}
               className={cn(
                 "min-h-11 border px-3 font-mono text-[10px] font-bold uppercase tracking-[0.12em] disabled:opacity-40",
                 next === s ? "border-ink bg-ink text-white" : "border-rule-strong bg-white text-ink hover:border-ink"
@@ -313,6 +314,10 @@ export type MaintenanceSettings = {
   hours_notice: string;
   /** Crew hours by weekday ("0" = Sunday); a day left out is closed. */
   hours: Record<string, { open: string; close: string }>;
+  /** One place per line; a line ending in ":" starts a group (migration 462). */
+  locations_text: string;
+  rules_days: number;
+  rules_post: boolean;
 };
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -471,6 +476,18 @@ export function SettingsForm({
           <label>
             <span className={label}>Out-of-hours message (on the form and in the confirmation). {"{when}"} becomes &ldquo;first thing tomorrow&rdquo;, &ldquo;first thing on Monday&rdquo; or &ldquo;later today at 08:00&rdquo;.</span>
             <textarea className={cn(field, "min-h-20")} value={m.hours_notice} onChange={(e) => set("hours_notice", e.target.value)} maxLength={500} required />
+          </label>
+          <label>
+            <span className={label}>Show the rules again after this many days without using the button (and always when the rules change)</span>
+            <input className={cn(field, "max-w-32")} type="number" min={0} max={365} value={m.rules_days} onChange={(e) => set("rules_days", Number(e.target.value))} required />
+          </label>
+          <label className="flex min-h-11 items-center gap-3 text-[14px] text-ink">
+            <input type="checkbox" className="size-4" checked={m.rules_post} onChange={(e) => set("rules_post", e.target.checked)} />
+            Post the rules in the request channel on the first Monday of each month at 12:00
+          </label>
+          <label>
+            <span className={label}>Locations on the form. One place per line; a line ending in a colon starts a group (e.g. &ldquo;Block A:&rdquo;). People can always choose &ldquo;Somewhere else&rdquo;.</span>
+            <textarea className={cn(field, "min-h-64 font-mono text-[13px]")} value={m.locations_text} onChange={(e) => set("locations_text", e.target.value)} />
           </label>
         </div>
       </div>

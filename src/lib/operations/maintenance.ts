@@ -6,10 +6,12 @@
 //   WhatsApp copy     plain text in the post's thread, to paste for the crew
 //   follow-up         07:00 Mon–Fri: active requests and how old they are
 //   monthly report    numbers for the operations meeting (Hub only)
+//   rules post        1st Monday of the month, 12:00 (migration 462)
 //
-// Three statuses for maintenance, over the six the database keeps:
-//   Not started = new / seen · In progress = in_progress / more_time ·
-//   Finished = done. (Won't do stays a Hub-only choice.)
+// Four statuses for maintenance (Gideon, 30 Nov), over the six the database
+// keeps: Submitted = new · Noted = seen (sent to the crew's WhatsApp) ·
+// In progress = in_progress / more_time · Finished = done. (Won't do stays a
+// Hub-only choice.)
 
 import { isClosed, type ItemStatus, type OpsItem } from "./areas";
 import { dayLabel, daysBetween, sastDate } from "./dates";
@@ -27,6 +29,7 @@ export const MAINT_SET = "ops_m_set"; //            a status button on the post
 export const MAINT_PICK = "ops_m_pick"; //          the status dropdown in the follow-up
 export const MAINT_NOTE = "ops_m_note"; //          "Add a note" on the post
 export const MAINT_OPEN = "ops_m_open"; //          "Open in Hub" (a link; nothing to do)
+export const MAINT_DUP_VIEW = "ops_m_dup"; //       step 3: "Has this problem already been reported?"
 export const isMaintAction = (id: string) => id.startsWith("ops_m_");
 
 // ── Urgency ─────────────────────────────────────────────────
@@ -41,28 +44,31 @@ export const isUrgency = (v: unknown): v is Urgency => URGENCIES.some((u) => u.k
 const urgencyOf = (v: string | null | undefined) => URGENCIES.find((u) => u.key === v) ?? null;
 export const urgencyLabel = (v: string | null | undefined) => urgencyOf(v)?.label ?? null;
 
-// ── The three statuses ──────────────────────────────────────
+// ── The four statuses ───────────────────────────────────────
 
-export const MAINT_STATUSES = ["not_started", "in_progress", "finished"] as const;
+export const MAINT_STATUSES = ["submitted", "noted", "in_progress", "finished"] as const;
 export type MaintStatus = (typeof MAINT_STATUSES)[number];
 export const isMaintStatus = (v: unknown): v is MaintStatus => (MAINT_STATUSES as readonly unknown[]).includes(v);
 
 export const MAINT_LABEL: Record<MaintStatus, string> = {
-  not_started: "Not started",
+  submitted: "Submitted",
+  noted: "Noted",
   in_progress: "In progress",
   finished: "Finished",
 };
 
 /** What each choice writes to ops_items.status. */
 export const TO_ITEM_STATUS: Record<MaintStatus, ItemStatus> = {
-  not_started: "new",
+  submitted: "new",
+  noted: "seen",
   in_progress: "in_progress",
   finished: "done",
 };
 
-/** An item's status in the three words; null for "won't do". */
+/** An item's status in the four words; null for "won't do". */
 export function maintStatus(s: ItemStatus): MaintStatus | null {
-  if (s === "new" || s === "seen") return "not_started";
+  if (s === "new") return "submitted";
+  if (s === "seen") return "noted";
   if (s === "in_progress" || s === "more_time") return "in_progress";
   if (s === "done") return "finished";
   return null;
@@ -183,17 +189,29 @@ export function buttonMessage(): Message {
   return {
     text: "Need something fixed? Send a maintenance request.",
     blocks: [
-      section("*Need something fixed?*\nTap the button to send a maintenance request. The rules are on the first screen."),
+      section("*Need something fixed?*\nTap the button to send a maintenance request."),
       { type: "actions", elements: [button("New maintenance request", MAINT_NEW, "new", "primary")] },
     ],
   };
 }
 
-// ── Step 1: the rules (every time) ──────────────────────────
-// The button always opens this first. "I agree" sits under the last rule,
-// so it can only be ticked after scrolling through them all. Slack can't
-// tell the Hub whether someone actually read them; this is as close as a
-// Slack modal gets. Continue swaps it for the form.
+// ── Step 1: the rules, only when needed ─────────────────────
+// Shown on their own screen when the person hasn't used the request flow for
+// `days` (10 by default) or the rules have changed since they last agreed.
+// Regular users go straight to the form. "I agree" sits under the last rule.
+
+/** Should this person see the rules before the form? */
+export function needsRules(
+  person: { last_used_at?: string | null; rules_agreed_at?: string | null } | null,
+  rulesChangedAt: string | null | undefined,
+  days: number,
+  now: Date = new Date()
+): boolean {
+  if (!person?.rules_agreed_at) return true;
+  if (rulesChangedAt && person.rules_agreed_at < rulesChangedAt) return true;
+  const last = person.last_used_at ?? person.rules_agreed_at;
+  return now.getTime() - new Date(last).getTime() >= days * 86_400_000;
+}
 
 /** The rules as sections, one per paragraph or bullet group, so long text stays readable. */
 export function rulesBlocks(rules: string): Block[] {
@@ -232,32 +250,127 @@ export function rulesView(rules: string): Record<string, unknown> {
   };
 }
 
+// ── Locations ───────────────────────────────────────────────
+// A simple list from Slack settings (migration 462), grouped, until the rooms
+// register replaces it. "Somewhere else" lets people type a place.
+
+export type MaintLocation = { group: string; name: string };
+export const SOMEWHERE_ELSE = "__other__";
+
+/** The list from a settings value; anything malformed is dropped. */
+export function locationsFrom(v: unknown): MaintLocation[] {
+  if (!Array.isArray(v)) return [];
+  const out: MaintLocation[] = [];
+  const seen = new Set<string>();
+  for (const x of v) {
+    const name = typeof (x as MaintLocation)?.name === "string" ? (x as MaintLocation).name.trim().slice(0, 75) : "";
+    const group = typeof (x as MaintLocation)?.group === "string" ? (x as MaintLocation).group.trim().slice(0, 75) : "";
+    if (!name || seen.has(normLocation(name))) continue;
+    seen.add(normLocation(name));
+    out.push({ group: group || "Other", name });
+  }
+  return out;
+}
+
+/**
+ * Settings text → list. One place per line; a line ending in ":" starts a
+ * group ("Kitchens & laundry:"). Blank lines are ignored.
+ */
+export function parseLocationsText(text: string): MaintLocation[] {
+  const out: MaintLocation[] = [];
+  let group = "Other";
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.endsWith(":")) {
+      group = line.slice(0, -1).trim() || "Other";
+      continue;
+    }
+    out.push({ group, name: line });
+  }
+  return locationsFrom(out);
+}
+
+/** List → settings text (the inverse of parseLocationsText). */
+export function locationsText(list: MaintLocation[]): string {
+  const lines: string[] = [];
+  let group: string | null = null;
+  for (const l of list) {
+    if (l.group !== group) {
+      if (group !== null) lines.push("");
+      lines.push(`${l.group}:`);
+      group = l.group;
+    }
+    lines.push(l.name);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The same place written differently compares equal: "Room A7", "a7 ",
+ * "A 7" → "a7"; "OG kitchen" → "ogkitchen".
+ */
+export function normLocation(s: string | null | undefined): string {
+  return (s ?? "")
+    .toLowerCase()
+    .replace(/\broom\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function locationSelect(list: MaintLocation[]): Block {
+  const groups = new Map<string, MaintLocation[]>();
+  for (const l of list) groups.set(l.group, [...(groups.get(l.group) ?? []), l]);
+  const opt = (text: string, value: string) => ({ text: plain(text.slice(0, 75)), value: value.slice(0, 150) });
+  const option_groups = [...groups.entries()].slice(0, 99).map(([label, ls]) => ({
+    label: plain(label.slice(0, 75)),
+    options: ls.slice(0, 100).map((l) => opt(l.name, l.name)),
+  }));
+  option_groups.push({ label: plain("Not listed"), options: [opt("Somewhere else", SOMEWHERE_ELSE)] });
+  return { type: "static_select", action_id: "v", placeholder: plain("Choose or type, e.g. A7"), option_groups };
+}
+
 // ── Step 2: the form ────────────────────────────────────────
 
-export function requestForm(opts: { outOfHours: boolean; notice: string }): Record<string, unknown> {
+export function requestForm(opts: { outOfHours: boolean; notice: string; locations?: MaintLocation[] }): Record<string, unknown> {
   const blocks: Block[] = [];
+  const list = opts.locations ?? [];
   if (opts.outOfHours) blocks.push(section(`⏰ ${esc(opts.notice)}`), { type: "divider" });
-  blocks.push(
-    {
-      type: "input",
-      block_id: "issue",
-      label: plain("What's wrong?"),
-      element: {
-        type: "plain_text_input",
-        action_id: "v",
-        multiline: true,
-        min_length: 3,
-        max_length: 2000,
-        placeholder: plain("e.g. No hot water in the bathroom since Monday"),
-      },
+  blocks.push({
+    type: "input",
+    block_id: "issue",
+    label: plain("What's wrong?"),
+    element: {
+      type: "plain_text_input",
+      action_id: "v",
+      multiline: true,
+      min_length: 3,
+      // Kept short enough to carry through the duplicate check (Slack's
+      // private_metadata holds 3000 characters).
+      max_length: 1200,
+      placeholder: plain("e.g. No hot water in the bathroom since Monday"),
     },
-    {
+  });
+  if (list.length) {
+    blocks.push(
+      { type: "input", block_id: "where", label: plain("Where is it?"), element: locationSelect(list) },
+      {
+        type: "input",
+        block_id: "where_other",
+        optional: true,
+        label: plain("Somewhere else? Say where"),
+        element: { type: "plain_text_input", action_id: "v", max_length: 120 },
+      }
+    );
+  } else {
+    blocks.push({
       type: "input",
       block_id: "where",
       label: plain("Where is it?"),
       hint: plain("Building and room, e.g. A6, main kitchen, front gate"),
       element: { type: "plain_text_input", action_id: "v", max_length: 120 },
-    },
+    });
+  }
+  blocks.push(
     {
       type: "input",
       block_id: "urgency",
@@ -286,6 +399,45 @@ export function requestForm(opts: { outOfHours: boolean; notice: string }): Reco
   };
 }
 
+// ── Step 3: "Has this problem already been reported?" ───────
+// Only when requests for the same location came in during the last 10 days.
+
+/** The request waiting on the duplicate check, carried in the view. */
+export type MaintDraft = { issue: string; where: string; urgency: string; fileIds: string[] };
+
+export const DUPLICATE_DAYS = 10;
+
+/** Requests for the same place from the last `days` days, newest first, at most 10. */
+export function sameLocation(items: OpsItem[], where: string, now: Date = new Date(), days = DUPLICATE_DAYS): OpsItem[] {
+  const key = normLocation(where);
+  if (!key) return [];
+  const since = now.getTime() - days * 86_400_000;
+  return items
+    .filter((i) => i.area === "maintenance" && normLocation(i.location) === key && new Date(i.created_at).getTime() >= since)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 10);
+}
+
+export function duplicateView(matches: OpsItem[], draft: MaintDraft): Record<string, unknown> {
+  const lines = matches.map((i) => {
+    const s = maintStatus(i.status);
+    return `🔧 *${esc(i.title)}* — ${esc(i.location ?? "")} · ${dayLabel(sastDate(i.created_at))} · ${s ? MAINT_LABEL[s] : "Won't do"}`;
+  });
+  return {
+    type: "modal",
+    callback_id: MAINT_DUP_VIEW,
+    private_metadata: JSON.stringify(draft).slice(0, 3000),
+    title: plain("Maintenance request"),
+    submit: plain("Submit new request"),
+    close: plain("Cancel request"),
+    blocks: [
+      section("*Has this problem already been reported?*"),
+      section(lines.join("\n")),
+      context("If yours is one of these, you don't need to send it again."),
+    ],
+  };
+}
+
 /** What the form turns into once it's sent. */
 export function sentView(notice: string | null): Record<string, unknown> {
   const blocks: Block[] = [section("*Thanks, your request is in.*")];
@@ -294,14 +446,42 @@ export function sentView(notice: string | null): Record<string, unknown> {
   return { type: "modal", title: plain("Maintenance request"), close: plain("Close"), blocks };
 }
 
+// ── The monthly rules post (1st Monday, 12:00) ──────────────
+
+/** The first Monday of the month at 12:00 SAST or later that day. */
+export function isRulesPostTime(now: Date = new Date()): boolean {
+  const t = new Date(now.getTime() + 2 * 3600_000);
+  return t.getUTCDay() === 1 && t.getUTCDate() <= 7 && t.getUTCHours() >= 12;
+}
+
+export function rulesPostMessage(rules: string): Message {
+  return {
+    text: "How to ask for maintenance",
+    blocks: [
+      section("*📌 How to ask for maintenance*"),
+      ...rulesBlocks(rules).slice(0, 40),
+      context("Use the *New maintenance request* button pinned in this channel, so it reaches the crew and you hear back."),
+    ],
+  };
+}
+
 // ── To the person who asked ─────────────────────────────────
 
+/**
+ * The requester's confirmation. It's edited in place whenever the status
+ * changes (no new alert), so they can look at it any time to see where it's
+ * at. They also get a new message at In progress and Finished.
+ */
 export function confirmationMessage(item: OpsItem, notice: string | null): Message {
   const where = item.location ? ` (${esc(item.location)})` : "";
+  const s = maintStatus(item.status);
   const text = `Thanks, your maintenance request *${esc(item.title)}*${where} is in.`;
-  const blocks: Block[] = [section(text)];
+  const blocks: Block[] = [
+    section(text),
+    context(`Sent ${whenAsked(item.created_at)} · Status: *${s ? MAINT_LABEL[s] : "Won't do"}*`),
+  ];
   if (notice) blocks.push(section(`⏰ ${esc(notice)}`));
-  blocks.push(context("You'll get a message here when it's being worked on and when it's finished."));
+  blocks.push(context("The status above stays up to date. You'll get a message when it's being worked on and when it's finished."));
   return { text: text.replace(/\*/g, ""), blocks };
 }
 
@@ -336,8 +516,10 @@ export function requestPost(item: OpsItem): Message {
     .join(" · ");
   blocks.push(context(foot));
 
-  const actions: Block[] = MAINT_STATUSES.filter((s) => s !== status).map((s) =>
-    button(s === "not_started" ? "Not started" : s === "in_progress" ? "In progress" : "Finished", `${MAINT_SET}:${s}`, `${s}|${item.id}`, s === "finished" ? "primary" : undefined)
+  // The steps still ahead of it; going back is done from the follow-up's dropdown.
+  const at = status ? MAINT_STATUSES.indexOf(status) : MAINT_STATUSES.length;
+  const actions: Block[] = MAINT_STATUSES.slice(at + 1).map((s) =>
+    button(MAINT_LABEL[s], `${MAINT_SET}:${s}`, `${s}|${item.id}`, s === "finished" ? "primary" : undefined)
   );
   actions.push(button("Add a note", MAINT_NOTE, item.id));
   actions.push({ type: "button", text: plain("Open in Hub"), action_id: MAINT_OPEN, url: itemUrl(item.id) });
@@ -360,6 +542,22 @@ export function whatsappText(item: OpsItem): string {
   return lines.join("\n");
 }
 
+/**
+ * The WhatsApp copy as a thread message, with "✓ Sent to WhatsApp" under it:
+ * copy the text, paste it into the crew's group, tap the button, and the
+ * request becomes Noted. Once done, the button gives way to who sent it.
+ */
+export function whatsappMessage(item: OpsItem, sentBy?: { name: string | null; at: string }): Message {
+  const text = whatsappText(item);
+  const blocks: Block[] = [{ type: "section", text: { type: "plain_text", text: text.slice(0, 2900), emoji: true } }];
+  if (sentBy) {
+    blocks.push(context(`✓ Sent to WhatsApp by ${esc(sentBy.name ?? "someone")} · ${whenAsked(sentBy.at)}`));
+  } else {
+    blocks.push({ type: "actions", elements: [button("✓ Sent to WhatsApp", `${MAINT_SET}:noted`, `noted|${item.id}`, "primary")] });
+  }
+  return { text, blocks };
+}
+
 // ── The 07:00 follow-up ─────────────────────────────────────
 
 const OLD_DAYS = 14;
@@ -367,17 +565,18 @@ const CAP = 40; // Slack's 50 blocks, less the frame
 
 const byAge = (a: OpsItem, b: OpsItem) => a.created_at.localeCompare(b.created_at);
 
-/** Active requests in their two groups, oldest first. */
+/** Active requests in their three groups, oldest first. */
 export function activeGroups(items: OpsItem[]) {
   const open = items.filter((i) => !isClosed(i.status)).sort(byAge);
   return {
-    notStarted: open.filter((i) => maintStatus(i.status) === "not_started"),
+    submitted: open.filter((i) => maintStatus(i.status) === "submitted"),
+    noted: open.filter((i) => maintStatus(i.status) === "noted"),
     inProgress: open.filter((i) => maintStatus(i.status) === "in_progress"),
   };
 }
 
 function statusSelect(item: OpsItem): Block {
-  const current = maintStatus(item.status) ?? "not_started";
+  const current = maintStatus(item.status) ?? "submitted";
   const option = (s: MaintStatus) => ({ text: plain(MAINT_LABEL[s]), value: `${s}|${item.id}` });
   return {
     type: "static_select",
@@ -401,9 +600,9 @@ function followupLine(item: OpsItem, now: Date): string {
  * @param finished  requests finished since the last follow-up
  */
 export function followupMessage(items: OpsItem[], finished: OpsItem[], now: Date = new Date()): Message {
-  const { notStarted, inProgress } = activeGroups(items);
-  const active = notStarted.length + inProgress.length;
-  const old = [...notStarted, ...inProgress].filter((i) => ageDays(i.created_at, now) >= OLD_DAYS).length;
+  const { submitted, noted, inProgress } = activeGroups(items);
+  const active = submitted.length + noted.length + inProgress.length;
+  const old = [...submitted, ...noted, ...inProgress].filter((i) => ageDays(i.created_at, now) >= OLD_DAYS).length;
   const today = sastDate(now);
 
   const summary = [
@@ -427,7 +626,8 @@ export function followupMessage(items: OpsItem[], finished: OpsItem[], now: Date
     for (const i of shown) blocks.push(section(followupLine(i, now), statusSelect(i)));
     if (list.length > shown.length) blocks.push(context(`+${list.length - shown.length} more in the Hub`));
   };
-  group("Not started", notStarted);
+  group("Submitted", submitted);
+  group("Noted", noted);
   group("In progress", inProgress);
 
   if (active === 0) blocks.push(section("No active maintenance requests."));
@@ -446,8 +646,9 @@ export function followupMessage(items: OpsItem[], finished: OpsItem[], now: Date
 
 /** The day's list for the crew's WhatsApp group. */
 export function crewListText(items: OpsItem[], now: Date = new Date()): string | null {
-  const { notStarted, inProgress } = activeGroups(items);
-  if (notStarted.length + inProgress.length === 0) return null;
+  const { submitted, noted, inProgress } = activeGroups(items);
+  const waiting = [...noted, ...submitted].sort(byAge);
+  if (waiting.length + inProgress.length === 0) return null;
   const line = (i: OpsItem, n: number) => {
     const u = urgencyOf(i.urgency);
     const urgent = u?.key === "urgent" ? " 🔴 URGENT" : "";
@@ -455,7 +656,7 @@ export function crewListText(items: OpsItem[], now: Date = new Date()): string |
   };
   const out = [`🔧 Maintenance – ${dayLabel(sastDate(now))}`];
   if (inProgress.length) out.push("", "IN PROGRESS", ...inProgress.map((i, k) => line(i, k + 1)));
-  if (notStarted.length) out.push("", "NOT STARTED", ...notStarted.map((i, k) => line(i, inProgress.length + k + 1)));
+  if (waiting.length) out.push("", "NOT STARTED YET", ...waiting.map((i, k) => line(i, inProgress.length + k + 1)));
   return out.join("\n");
 }
 

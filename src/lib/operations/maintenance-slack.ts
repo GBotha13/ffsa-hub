@@ -1,12 +1,30 @@
-// Maintenance requests in Slack (migration 442): the button, the form, the
-// request post with its WhatsApp copy, the status buttons and dropdowns,
-// and the 07:00 follow-up. Messages are built in maintenance.ts.
+// Maintenance requests in Slack (migrations 442, 462): the button, the rules
+// (only when needed), the form, the same-location duplicate check, the
+// request post with its WhatsApp copy and "Sent to WhatsApp", the status
+// buttons and dropdowns, the 07:00 follow-up and the monthly rules post.
+// Messages are built in maintenance.ts.
 
 import { after, NextResponse } from "next/server";
 import * as slack from "@/lib/slack/client";
-import { addUpdates, createItem, getItem, getSettings, lastDigest, listClosedSince, listOpenItems, logDigest, updateItem, updateSettings } from "@/services/operations";
-import { applyChange, dm, toItem } from "./change";
 import {
+  addUpdates,
+  createItem,
+  getItem,
+  getMaintenancePerson,
+  getSettings,
+  lastDigest,
+  listClosedSince,
+  listMaintenanceSince,
+  listOpenItems,
+  logDigest,
+  touchMaintenancePerson,
+  updateItem,
+  updateSettings,
+} from "@/services/operations";
+import { applyChange, dm, dmRef, toItem } from "./change";
+import {
+  DUPLICATE_DAYS,
+  MAINT_DUP_VIEW,
   MAINT_NEW,
   MAINT_NOTE,
   MAINT_PICK,
@@ -26,9 +44,17 @@ import {
   MAINT_LABEL,
   requestForm,
   requestPost,
+  duplicateView,
+  isRulesPostTime,
+  locationsFrom,
+  needsRules,
+  rulesPostMessage,
   rulesView,
+  sameLocation,
   sentView,
-  whatsappText,
+  SOMEWHERE_ELSE,
+  whatsappMessage,
+  type MaintDraft,
 } from "./maintenance";
 import { esc } from "./messages";
 import { titleFromIssue } from "./parse-request";
@@ -62,7 +88,7 @@ export type MaintInteraction = {
   };
 };
 
-export const isMaintView = (id?: string) => id === MAINT_VIEW || id === MAINT_RULES_VIEW;
+export const isMaintView = (id?: string) => id === MAINT_VIEW || id === MAINT_RULES_VIEW || id === MAINT_DUP_VIEW;
 
 async function tell(responseUrl: string | undefined, text: string) {
   if (!responseUrl) return;
@@ -88,70 +114,92 @@ export async function postRequestButton(admin: Client): Promise<{ ok: boolean; e
 
 // ── Interactions ────────────────────────────────────────────
 
-/** Step 2, with the out-of-hours notice if the crew is off now. */
+/** The form, with the location list and the out-of-hours notice if the crew is off now. */
 function formFor(settings: Record<string, unknown> | null, now = new Date()) {
   const hours = hoursFrom(settings?.maintenance_hours);
   return requestForm({
     outOfHours: isOutOfHours(now, hours),
     notice: hoursNotice(settings?.maintenance_hours_notice as string | null, now, hours),
+    locations: locationsFrom(settings?.maintenance_locations),
   });
 }
 
+/** The out-of-hours notice to show after sending, or null in working hours. */
+function noticeNow(settings: Record<string, unknown> | null, now = new Date()) {
+  const hours = hoursFrom(settings?.maintenance_hours);
+  return isOutOfHours(now, hours) ? hoursNotice(settings?.maintenance_hours_notice as string | null, now, hours) : null;
+}
+
+function parseDraft(raw: string | undefined): MaintDraft | null {
+  try {
+    const d = JSON.parse(raw ?? "") as Partial<MaintDraft>;
+    if (typeof d.issue !== "string" || typeof d.where !== "string" || typeof d.urgency !== "string") return null;
+    return { issue: d.issue, where: d.where, urgency: d.urgency, fileIds: Array.isArray(d.fileIds) ? d.fileIds.filter((x) => typeof x === "string").slice(0, 3) : [] };
+  } catch {
+    return null;
+  }
+}
+
 export async function handleMaintenanceInteraction(admin: Client, p: MaintInteraction) {
-  // ── step 1 done: "I agree" ticked → the form ──
+  // ── the rules: "I agree" ticked → the form ──
   if (p.type === "view_submission" && p.view?.callback_id === MAINT_RULES_VIEW) {
     if (!(p.view.state.values.agree?.v?.selected_options ?? []).length) {
       return NextResponse.json({ response_action: "errors", errors: { agree: "Tick this once you've read the rules" } });
     }
-    const { data: settings } = await getSettings(admin);
+    const [{ data: settings }] = await Promise.all([getSettings(admin), touchMaintenancePerson(admin, p.user.id, { agreed: true })]);
     return NextResponse.json({ response_action: "update", view: formFor(settings) });
   }
 
-  // ── step 2: the form was sent ──
+  // ── the form was sent ──
   if (p.type === "view_submission" && p.view?.callback_id === MAINT_VIEW) {
     const v = p.view.state.values;
     const issue = (v.issue?.v?.value ?? "").trim();
-    const where = (v.where?.v?.value ?? "").trim();
+    const picked = v.where?.v?.selected_option?.value ?? null;
+    const typed = (v.where?.v?.value ?? "").trim();
+    const other = (v.where_other?.v?.value ?? "").trim();
+    const where = picked === SOMEWHERE_ELSE ? other : (picked ?? typed);
     const urgency = v.urgency?.v?.selected_option?.value ?? null;
-    const files = (v.photo?.v?.files ?? []).slice(0, 3);
+    const fileIds = (v.photo?.v?.files ?? []).map((f) => f.id).filter(Boolean).slice(0, 3);
     const errors: Record<string, string> = {};
     if (issue.length < 3) errors.issue = "Say what's wrong";
-    if (!where) errors.where = "Say where it is";
+    if (picked === SOMEWHERE_ELSE && !other) errors.where_other = "Say where it is";
+    else if (!where) errors.where = "Say where it is";
     if (!isUrgency(urgency)) errors.urgency = "Choose how urgent it is";
     if (Object.keys(errors).length) return NextResponse.json({ response_action: "errors", errors });
 
+    const draft: MaintDraft = { issue, where, urgency: urgency as string, fileIds };
     const now = new Date();
-    const { data: settings } = await getSettings(admin);
-    const hours = hoursFrom(settings?.maintenance_hours);
-    const ooh = isOutOfHours(now, hours);
-    const notice = ooh ? hoursNotice(settings?.maintenance_hours_notice as string | null, now, hours) : null;
+    const [{ data: settings }, { data: recent }] = await Promise.all([
+      getSettings(admin),
+      listMaintenanceSince(admin, new Date(now.getTime() - DUPLICATE_DAYS * 86_400_000).toISOString()),
+    ]);
+    // Same place in the last 10 days? Ask before sending.
+    const matches = sameLocation(((recent ?? []) as Parameters<typeof toItem>[0][]).map(toItem), where, now);
+    if (matches.length) return NextResponse.json({ response_action: "update", view: duplicateView(matches, draft) });
+    return send(admin, p.user.id, draft, settings, now);
+  }
 
-    after(() =>
-      submitRequest(admin, {
-        slackUserId: p.user.id,
-        issue,
-        where,
-        urgency: urgency as string,
-        files,
-        outOfHours: ooh,
-        notice,
-        intake: (settings?.maintenance_intake_channel as string | null) ?? null,
-        now,
-      }).catch((err) => console.error("[maintenance] submit failed", err))
-    );
-    return NextResponse.json({ response_action: "update", view: sentView(notice) });
+  // ── "Submit new request" on the duplicate check ("Cancel request" just closes) ──
+  if (p.type === "view_submission" && p.view?.callback_id === MAINT_DUP_VIEW) {
+    const draft = parseDraft(p.view.private_metadata);
+    if (!draft) return NextResponse.json({ response_action: "clear" });
+    const { data: settings } = await getSettings(admin);
+    return send(admin, p.user.id, draft, settings, new Date());
   }
 
   const action = p.actions?.[0];
   if (!action) return NextResponse.json({});
   const actionId = action.action_id;
 
-  // ── the button: the rules first, every time (trigger_id lives 3s) ──
+  // ── the button: the rules only when needed, then the form (trigger_id lives 3s) ──
   if (actionId === MAINT_NEW) {
     if (!p.trigger_id) return NextResponse.json({});
-    const { data: settings } = await getSettings(admin);
+    const [{ data: settings }, { data: person }] = await Promise.all([getSettings(admin), getMaintenancePerson(admin, p.user.id)]);
     const rules = (settings?.maintenance_rules as string | null)?.trim();
-    const res = await slack.openView(p.trigger_id, rules ? rulesView(rules) : formFor(settings));
+    const showRules =
+      !!rules &&
+      needsRules(person, settings?.maintenance_rules_changed_at as string | null, Number(settings?.maintenance_rules_days ?? 10));
+    const res = await slack.openView(p.trigger_id, showRules ? rulesView(rules!) : formFor(settings));
     if (!res.ok) console.error("[maintenance] views.open", res.error);
     return NextResponse.json({});
   }
@@ -165,20 +213,29 @@ export async function handleMaintenanceInteraction(admin: Client, p: MaintIntera
     return NextResponse.json({});
   }
 
-  // ── a status: a button on the post, or the follow-up's dropdown ──
+  // ── a status: a button on the post, "Sent to WhatsApp", or the follow-up's dropdown ──
   if (actionId.startsWith(`${MAINT_SET}:`) || actionId === MAINT_PICK) {
     const value = action.selected_option?.value ?? action.value ?? "";
     const [status, itemId] = value.split("|");
     if (!isMaintStatus(status) || !itemId) return NextResponse.json({});
+    const pressedIn = { channel: p.container?.channel_id ?? p.channel?.id, ts: p.container?.message_ts ?? p.message?.ts };
     after(async () => {
       const actor = await actorFor(admin, p.user.id, itemId);
       if ("error" in actor) return tell(p.response_url, actor.error);
       const res = await applyChange(admin, { itemId, status: TO_ITEM_STATUS[status], actor, via: "slack" });
       if (!res.ok) return tell(p.response_url, `Couldn't update it: ${res.error}`);
-      // A line in the request's thread, so everyone sees it moved.
-      if (res.item.slack_channel && res.item.slack_ts) {
+      const item = res.item;
+      // "✓ Sent to WhatsApp" under the copy: the button becomes who sent it.
+      if (status === "noted" && pressedIn.channel && pressedIn.ts && pressedIn.ts !== item.slack_ts) {
         await slack
-          .postMessage({ channel: res.item.slack_channel, thread_ts: res.item.slack_ts, text: `${esc(actor.name ?? "Someone")} set this to *${MAINT_LABEL[status]}*.` })
+          .updateMessage({ channel: pressedIn.channel, ts: pressedIn.ts, ...whatsappMessage(item, { name: actor.name, at: new Date().toISOString() }) })
+          .catch(() => {});
+      }
+      // A line in the request's thread, so everyone sees it moved.
+      if (item.slack_channel && item.slack_ts) {
+        const words = status === "noted" ? "sent this to WhatsApp (*Noted*)" : `set this to *${MAINT_LABEL[status]}*`;
+        await slack
+          .postMessage({ channel: item.slack_channel, thread_ts: item.slack_ts, text: `${esc(actor.name ?? "Someone")} ${words}.` })
           .catch(() => {});
       }
     });
@@ -186,6 +243,25 @@ export async function handleMaintenanceInteraction(admin: Client, p: MaintIntera
   }
 
   return NextResponse.json({}); // "Open in Hub" is a link
+}
+
+/** Send a request (after the form, or "Submit new request") and show the thanks. */
+function send(admin: Client, slackUserId: string, draft: MaintDraft, settings: Record<string, unknown> | null, now: Date) {
+  const notice = noticeNow(settings, now);
+  after(() =>
+    submitRequest(admin, {
+      slackUserId,
+      issue: draft.issue,
+      where: draft.where,
+      urgency: draft.urgency,
+      fileIds: draft.fileIds,
+      outOfHours: notice !== null,
+      notice,
+      intake: (settings?.maintenance_intake_channel as string | null) ?? null,
+      now,
+    }).catch((err) => console.error("[maintenance] submit failed", err))
+  );
+  return NextResponse.json({ response_action: "update", view: sentView(notice) });
 }
 
 // ── A request comes in ──────────────────────────────────────
@@ -197,7 +273,7 @@ async function submitRequest(
     issue: string;
     where: string;
     urgency: string;
-    files: SlackFile[];
+    fileIds: string[];
     outOfHours: boolean;
     notice: string | null;
     intake: string | null;
@@ -205,6 +281,13 @@ async function submitRequest(
   }
 ) {
   const who = await whoIs(admin, r.slackUserId);
+  await touchMaintenancePerson(admin, r.slackUserId);
+  // Photos from the form, by id (they may have waited through the duplicate check).
+  const files: SlackFile[] = [];
+  for (const id of r.fileIds) {
+    const info = await slack.fileInfo(id).catch(() => null);
+    if (info?.ok && info.file) files.push(info.file);
+  }
   const { data: created, error } = await createItem(admin, {
     area: "maintenance",
     title: titleFromIssue(r.issue),
@@ -215,7 +298,7 @@ async function submitRequest(
     requested_by_slack_id: r.slackUserId,
     requested_by_user_id: who.userId,
     urgency: r.urgency,
-    photo_count: r.files.length,
+    photo_count: files.length,
     out_of_hours: r.outOfHours,
     created_at: r.now.toISOString(),
   });
@@ -241,9 +324,9 @@ async function submitRequest(
     });
     if (posted?.ok && posted.ts) {
       await updateItem(admin, id, { slack_channel: r.intake, slack_ts: posted.ts });
-      await slack.postMessage({ channel: r.intake, thread_ts: posted.ts, text: esc(whatsappText(item)) }).catch(() => {});
+      await slack.postMessage({ channel: r.intake, thread_ts: posted.ts, ...whatsappMessage(item) }).catch(() => {});
       let shared = 0;
-      for (const f of r.files) {
+      for (const f of files) {
         const url = f.url_private_download ?? f.url_private;
         if (!url) continue;
         try {
@@ -265,7 +348,9 @@ async function submitRequest(
     }
   }
 
-  await dm(r.slackUserId, confirmationMessage(item, r.notice));
+  // The confirmation stays up to date with the status (change.ts edits it).
+  const ref = await dmRef(r.slackUserId, confirmationMessage(item, r.notice));
+  if (ref) await updateItem(admin, id, { requester_dm_channel: ref.channel, requester_dm_ts: ref.ts });
 }
 
 // ── 07:00 Mon–Fri: the follow-up ────────────────────────────
@@ -290,4 +375,26 @@ export async function sendMaintenanceFollowup(admin: Client, now = new Date()) {
   if (crew && res.ts) await slack.postMessage({ channel, thread_ts: res.ts, text: esc(crew) }).catch(() => {});
   await logDigest(admin, { kind: "followup", channel, slack_ts: res.ts ?? null });
   return { sent: true, active: items.length };
+}
+
+// ── 1st Monday of the month, 12:00: the rules post ──────────
+
+/**
+ * Posts the rules in the request channel (where the button is) once a month.
+ * Safe to call more often: it only posts on the first Monday after 12:00
+ * SAST, and only once that month.
+ */
+export async function sendMaintenanceRulesPost(admin: Client, now = new Date()) {
+  if (!isRulesPostTime(now)) return { sent: false, reason: "Not the first Monday after 12:00" };
+  const { data: settings } = await getSettings(admin);
+  if (settings && settings.maintenance_rules_post === false) return { sent: false, reason: "Turned off in settings" };
+  const channel = settings?.maintenance_button_channel as string | null;
+  const rules = (settings?.maintenance_rules as string | null)?.trim();
+  if (!channel || !rules) return { sent: false, reason: "No request channel or no rules set" };
+  const { data: last } = await lastDigest(admin, "rules_post");
+  if (last?.sent_at && Date.now() - new Date(last.sent_at).getTime() < 20 * DAY_MS) return { sent: false, reason: "Already posted this month" };
+  const res = await slack.postMessage({ channel, ...rulesPostMessage(rules) });
+  if (!res.ok) throw new Error(`rules post: ${res.error}`);
+  await logDigest(admin, { kind: "rules_post", channel, slack_ts: res.ts ?? null });
+  return { sent: true };
 }

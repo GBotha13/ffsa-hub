@@ -67,4 +67,7 @@ export type OpsItem = {
   urgency?: string | null;
   photo_count?: number | null;
   out_of_hours?: boolean | null;
+  /** The requester's confirmation DM, edited in place with the status (migration 462). */
+  requester_dm_channel?: string | null;
+  requester_dm_ts?: string | null;
 };
