@@ -277,6 +277,65 @@ Visa applications for international students, linked to school applications. Mig
 - **Letters (366):** legal writes each letter as a template in the Hub (Visas → Letter templates); every save is a new version, used only once published, and a published version never changes. The Hub fills in the student's details from `src/lib/visas/letters.ts`; nobody edits the wording of a single letter. The student checks the details before legal signs. Legal signs and stamps by hand and uploads the scan: no digital signatures. An issued letter keeps `{{passport_number}}` as a token; the PDF route fills it in for legal and the student only (`visa_letter_passport`), never school leaders. `visa_text_has_passport` refuses the number (any case, spaces ignored) in a letter's text, its inputs, the student's "something's wrong" note and legal's withdraw note, because leaders can read those notes. A correction is a re-issue, which replaces the old letter.
 - **The repo is public:** no real student data, letters or names in code, seeds, tests or fixtures. Document types and letter wording are draft until legal confirms them, and legal edits them in the Hub, not in migrations.
 
+## Legal → Documents — standing rules
+
+FFSA's legal and compliance papers plus the legal officer's own papers, with
+expiry tracking, applications and reminders. Plan: `docs/legal-documents.md`.
+Migrations 445–450 (drafts: do not apply until Jack says so). The menu calls it
+**Legal papers**. Checks: `supabase/tests/legal_documents.sql` — run it after any
+change to 445–450.
+
+- **The wall is a named list, not a role.** Only people on `legal_access` get in.
+  Never add `is_admin()`, `has_permission()` or a role to a `legal_*` policy, and
+  never read `legal_*` tables with `createAdminClient()` for a page — the legal
+  officer is a super admin, so a role rule would open her papers to every admin.
+  The one service-role reader is the 07:00 cron (`/api/cron/legal-reminders`),
+  which emails titles and dates to the owner only.
+- **The seed adds only the owner (Coreen).** Jack decides who else is added, one
+  row at a time (review, 30 Nov 2026). Don't add rows in a migration.
+- **The page lives at `/legal-documents`, never under `/legal/`** — `/legal` is a public
+  route in `src/middleware.ts` (the privacy page), so anything below it skips the
+  sign-in check. The menu entry is in `ACCESS_LIST_MODULES` (`src/config/modules.ts`):
+  only the list shows it, whatever the role.
+- **Files** go in the private `legal-documents` bucket at `<folder id>/<file id>.<ext>`
+  (CHECK in 445). Read the `legal_files` row as the user first, then sign the URL.
+- **What is read from a scan is a suggestion** (`extracted_fields`, each with
+  `confirmed`). Nothing is copied onto a document until a person ticks it and
+  presses Apply (`/api/legal/files/[id]/apply`). Claude reads a copy of the scan
+  only after the file row was read and marked pending *as the user*; never send
+  a scan for reading through the service role alone.
+- **The event log stores column names, never values**, so it can't become a second
+  copy of reference numbers.
+- **RLS is forced** on every `legal_*` table. The definer helpers read `legal_access`
+  as the tables' owner, so the owner must bypass RLS (Supabase's `postgres` does);
+  446 stops if it doesn't.
+- **Links stay inside one folder** (trigger in 449): a scan, application or draft
+  points only at things in its own folder, and a document can't move while
+  something links to it.
+- **The reminder email is OFF until Gideon and Jack activate it.** It sends only
+  with `LEGAL_REMINDERS_ACTIVE=1` on production. Never turn it on, or make it
+  default on, without their word.
+- **Colour scale:** green 90 · yellow 60 · orange 30 · red 7 days (applications:
+  21 / 14 / 7 / 2 before lodge-by). Expired papers: Mon/Wed/Fri. Quiet days list
+  the next 5. Defined once in `src/lib/legal/reminders.ts`.
+- **The legal helper only drafts.** Its tools (`src/lib/legal/helper/tools.ts`) read and
+  save/update drafts, through the user's client. Never give it a tool that approves,
+  sends, deletes or edits a document. Only the owner approves, in the Drafts tab; the
+  trigger in migration 449 enforces it — don't move that rule into the app. Don't log
+  the helper's conversation to `ai_assistant_queries` (admins can read it).
+- **Background tasks run as the person who asked** (`after()` in their own request,
+  their Supabase client) — never with the service role. A task can't start tasks.
+  **A task belongs to whoever started it**: only they stop, re-run or remove it.
+  The spending guard (2 working, 15 starts a day) and the chat cap (60 questions a
+  day) are enforced in the database (450: guard trigger, advisory lock, a start log
+  nobody can edit); `task-state.ts` only explains a refusal early. Keep both
+  numbers in step, and don't change them unless Gideon says.
+- **Voice uses the browser only** (Web Speech API). Adding a cloud speech service is a
+  new provider, key and cost: ask Gideon first.
+- **No Google Calendar** for now. Reminders are the 07:00 email and the dashboard
+  card; the dashboard's one yellow band stays staff approvals. Reminder rules live in
+  `src/lib/legal/reminders.ts` and are shared by the email, its preview and the card.
+
 ---
 
 # FFSA Hub — redesign context
