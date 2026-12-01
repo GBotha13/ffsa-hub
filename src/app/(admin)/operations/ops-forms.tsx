@@ -314,7 +314,7 @@ export type MaintenanceSettings = {
   hours_notice: string;
   /** Crew hours by weekday ("0" = Sunday); a day left out is closed. */
   hours: Record<string, { open: string; close: string }>;
-  /** One place per line; a line ending in ":" starts a group (migration 462). */
+  /** One place per line; a line ending in ":" starts a group (migration 463). */
   locations_text: string;
   rules_days: number;
   rules_post: boolean;

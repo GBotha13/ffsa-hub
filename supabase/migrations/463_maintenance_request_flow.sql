@@ -1,5 +1,5 @@
 -- ============================================================
--- FFSA Hub — Migration 462: the maintenance request flow, v2
+-- FFSA Hub — Migration 463: the maintenance request flow, v2
 -- ============================================================
 -- Gideon, 30 Nov 2026 (docs/operations-plan.md, "Request flow v2").
 --
@@ -22,13 +22,17 @@
 --     (rule, ai, default, lead) are kept; the Maintenance lead's changes are
 --     logged as 'urgency' updates.
 --
+-- Renumbered 462 → 463 (Jack, 1 Dec: 462 is taken). Trigger functions are
+-- revoked from PUBLIC, anon and authenticated, as in 451–459.
 -- Needs 438 and 442. Nothing is granted to signed-in users: only the
 -- service role (Slack interactions, crons) reads or writes
 -- ops_maintenance_people.
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.ops_maintenance_people;
---   DROP TRIGGER IF EXISTS ops_settings_rules_changed ON public.ops_settings;
+--   REVOKE ALL ON FUNCTION public.ops_settings_rules_changed() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS ops_settings_rules_changed ON public.ops_settings;
 --   DROP FUNCTION IF EXISTS public.ops_settings_rules_changed();
 --   (re-run 442's ops_items_owner_guard, then)
 --   ALTER TABLE public.ops_items DROP COLUMN IF EXISTS requester_dm_channel,
@@ -174,6 +178,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.ops_items_owner_guard() FROM PUBLIC, anon, authenticated;
 
 -- ── 4. The monthly rules post is logged like the others ────
 ALTER TABLE public.ops_digest_log DROP CONSTRAINT IF EXISTS ops_digest_log_kind_check;

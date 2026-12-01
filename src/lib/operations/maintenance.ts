@@ -6,7 +6,7 @@
 //   WhatsApp copy     plain text in the post's thread, to paste for the crew
 //   follow-up         07:00 Mon–Fri: active requests and how old they are
 //   monthly report    numbers for the operations meeting (Hub only)
-//   rules post        1st Monday of the month, 12:00 (migration 462)
+//   rules post        1st Monday of the month, 12:00 (migration 463)
 //
 // Four statuses for maintenance (Gideon, 30 Nov), over the six the database
 // keeps: Submitted = new · Noted = seen (sent to the crew's WhatsApp) ·
@@ -266,7 +266,7 @@ export function rulesView(rules: string): Record<string, unknown> {
 }
 
 // ── Locations ───────────────────────────────────────────────
-// A simple list from Slack settings (migration 462), grouped, until the rooms
+// A simple list from Slack settings (migration 463), grouped, until the rooms
 // register replaces it. "Somewhere else" lets people type a place.
 
 export type MaintLocation = { group: string; name: string };

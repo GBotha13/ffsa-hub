@@ -57,7 +57,7 @@ export async function PATCH(request: Request) {
     }
   }
 
-  // Request flow v2 (migration 462)
+  // Request flow v2 (migration 463)
   const locations = typeof m.locations_text === "string" ? parseLocationsText(m.locations_text.slice(0, 20000)) : [];
   if (locations.length > 400) return NextResponse.json({ error: "Up to 400 locations" }, { status: 400 });
   const rulesDays = Number.isInteger(m.rules_days) && m.rules_days >= 0 && m.rules_days <= 365 ? (m.rules_days as number) : null;

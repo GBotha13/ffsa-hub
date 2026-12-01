@@ -67,10 +67,10 @@ export type OpsItem = {
   urgency?: string | null;
   photo_count?: number | null;
   out_of_hours?: boolean | null;
-  /** Why it got its urgency, and who decided: rule, ai (Claude), default, lead (migration 462). */
+  /** Why it got its urgency, and who decided: rule, ai (Claude), default, lead (migration 463). */
   urgency_reason?: string | null;
   urgency_source?: string | null;
-  /** The requester's confirmation DM, edited in place with the status (migration 462). */
+  /** The requester's confirmation DM, edited in place with the status (migration 463). */
   requester_dm_channel?: string | null;
   requester_dm_ts?: string | null;
 };

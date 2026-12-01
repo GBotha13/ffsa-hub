@@ -71,7 +71,7 @@ The Slack Workflow is replaced. Slack stays the front door; the Hub owns the but
 
 Go-live: apply 438–443 in order (415–419 are already on the live database under their old numbers, and 438–442 are safe to run on top of them); give the Hub bot `files:read` and `files:write`; add it to `#maintenance-followup`; set the channels and people in settings; post and pin the button; then unpublish the old Slack workflow.
 
-### Changed 30 Nov 2026 (Gideon): request flow v2 (migration 462)
+### Changed 30 Nov 2026 (Gideon): request flow v2 (migration 463)
 
 Built to make the button easier than typing in the channel, and to stop duplicates.
 
@@ -83,7 +83,7 @@ Built to make the button easier than typing in the channel, and to stop duplicat
 - **General messages:** `#maintenance-requests` stays open; the Hub never reads it.
 - **Monthly rules post:** first Monday of the month at 12:00 SAST (after the Monday staff meeting), no @channel. Can be turned off in settings.
 
-### Changed 1 Dec 2026 (Gideon): the Hub rates urgency (migration 462)
+### Changed 1 Dec 2026 (Gideon): the Hub rates urgency (migration 463)
 
 - People no longer choose how urgent it is. Four levels, each with what to expect: **Urgent** (next 1–2 days), **ASAP** (2–4 days), **This week** (5 days), **When you can** (as soon as the crew has availability), shown after sending and in the confirmation with Gideon's note that the timeline is an estimate.
 - **Fixed rules first** (from Gideon rating real requests; the general rules only are in `src/lib/operations/maintenance-urgency.ts`). **No rule fits:** Claude (Haiku) rates it with a one-line reason, looking only at the problem and place, only when `MAINT_AI_RATING_ENABLED=1`; otherwise **This week**.

@@ -63,7 +63,7 @@ export function listMaintenanceSince(supabase: Client, sinceIso: string) {
     .limit(500);
 }
 
-// ── Who has used the request flow (migration 462, service role only) ──
+// ── Who has used the request flow (migration 463, service role only) ──
 
 export function getMaintenancePerson(admin: Client, slackUserId: string) {
   return admin
@@ -197,7 +197,7 @@ export type OpsSettings = {
   maintenance_hours_notice: string;
   /** Crew hours by weekday, SAST: {"1": {"open": "08:00", "close": "16:00"}, …} */
   maintenance_hours: Record<string, { open: string; close: string }>;
-  // Request flow v2 (migration 462)
+  // Request flow v2 (migration 463)
   maintenance_locations: { group: string; name: string }[];
   maintenance_rules_days: number;
   maintenance_rules_changed_at: string;

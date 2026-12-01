@@ -17,7 +17,10 @@
 -- Needs 438, 439 and 441. Changes two policies and adds one trigger; no data.
 --
 -- ROLLBACK:
---   DROP TRIGGER IF EXISTS ops_settings_lead_guard ON public.ops_settings;
+--   -- A trigger function: nobody calls it directly (Jack, 1 Dec, as in 451–459).
+REVOKE ALL ON FUNCTION public.ops_settings_lead_guard() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS ops_settings_lead_guard ON public.ops_settings;
 --   DROP FUNCTION IF EXISTS public.ops_settings_lead_guard();
 --   DROP POLICY IF EXISTS ops_settings_select ON public.ops_settings;
 --   CREATE POLICY ops_settings_select ON public.ops_settings
