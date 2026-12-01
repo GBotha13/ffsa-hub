@@ -114,6 +114,12 @@ export async function getFleetVisits(
   return notHidden(query);
 }
 
+/** One workshop visit's row, or null (hidden visits too). */
+export async function getFleetVisit(supabase: Client, id: string) {
+  const res = await supabase.from("fleet_workshop_visits").select("*").eq("id", id).maybeSingle();
+  return res.data?.deleted_at ? { ...res, data: null } : res;
+}
+
 export async function insertFleetVisit(supabase: Client, row: Record<string, unknown>) {
   return supabase.from("fleet_workshop_visits").insert(row).select().single();
 }
