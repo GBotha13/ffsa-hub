@@ -321,3 +321,12 @@ REVOKE INSERT, UPDATE, DELETE ON public.visiting_team_changes FROM authenticated
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.visiting_teams, public.visiting_team_private,
   public.visiting_team_steps TO authenticated;
 GRANT SELECT ON public.visiting_team_changes TO authenticated;
+
+-- ── Trigger functions: nobody calls them directly (Jack, 1 Dec) ──
+-- As in 451–459: no EXECUTE for PUBLIC or anon on the trigger functions.
+-- Triggers still fire; only a direct call over /rest/v1/rpc is refused.
+REVOKE EXECUTE ON FUNCTION public.visiting_teams_touch() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.visiting_teams_log() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.visiting_team_steps_log() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.visiting_team_private_log() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.visiting_teams_host_guard() FROM PUBLIC, anon;
