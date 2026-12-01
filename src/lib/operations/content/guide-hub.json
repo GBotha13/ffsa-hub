@@ -12,8 +12,8 @@
           {
             "ul": [
               "The rules come first, on their own screen with \"I agree\", but only for someone who hasn't used the button for 10 days or more (first-timers included), and for everyone once after the rules change. Regular users go straight to the form.",
-              "The form: what's wrong, where (from a list, or \"Somewhere else\"), and up to 3 photos. People don't choose how urgent it is: the Hub rates it.",
-              "If anything was logged for the same place in the last 10 days, the form asks \"Has this problem already been reported?\" and shows those requests with their date and status. The person chooses Cancel request or Submit new request. If nothing was logged there, it just sends."
+              "The form: what's wrong, where (the rooms and spaces on the base map, grouped by building, or \"Somewhere else\"), and up to 3 photos. People don't choose how urgent it is: the Hub rates it.",
+              "If anything was logged for the same room or place in the last 10 days, the form asks \"Has this problem already been reported?\" and shows those requests with their date and status. The person chooses Cancel request or Submit new request. If nothing was logged there, it just sends."
             ]
           },
           {
@@ -315,6 +315,11 @@
     ]
   },
   "changes": [
+    [
+      "2026-12-01",
+      "maintenance",
+      "The request form lists the rooms and spaces from the base map, and each request is linked to its room, so it shows on the map and the duplicate check matches by room."
+    ],
     [
       "2026-12-01",
       "buildings",
