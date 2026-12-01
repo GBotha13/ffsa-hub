@@ -6,6 +6,7 @@
 // - add_trip became check_booking: bookings are made in Rent a Vehicle (drivers, licences,
 //   approval), so Ask checks the dates and links to the booking form.
 // - mark_fixed is new: Mark as fixed (#717, 23 Nov 2026).
+// - log_point is new: Log a result on one point (#776, 30 Nov 2026).
 // - start_inspection gives a link to the form instead of opening it.
 //
 // KEEP ASK UPDATED (CLAUDE.md, Fleet): a new Fleet change the co-ordinator makes gets a tool
@@ -13,6 +14,7 @@
 
 import checklistContent from "../content/checklist.json";
 import { FIX_LIMITS, isFixable } from "../fixes";
+import { LOG_LIMITS, logEntry } from "../point-log";
 import {
   B2B_KIND,
   RECORD_KINDS,
@@ -463,6 +465,56 @@ export const ASK_TOOLS: AskTool[] = [
         "Mark as fixed",
         `Marked fixed on ${v.name}.`,
         { method: "POST", path: `${vehiclePath(v)}/fixed`, body: { itemId: hit.id, date, by, work } }
+      );
+    },
+  },
+  {
+    name: "log_point",
+    writes: true,
+    description:
+      "Propose logging a result for one checklist point on a vehicle without a whole inspection: OK, Monitor, Fix now or N/A, with who checked it, a note and the date. The point keeps it until the next inspection that checks it; it isn't the weekly or monthly check. A measured point (e.g. tread depth) is graded from its value. Use mark_fixed instead when a Fix now or Monitor point was repaired and they say who fixed it and what was done. The user confirms first.",
+    input_schema: schema(
+      {
+        vehicle: VEHICLE,
+        point: { type: "string", description: 'A few words from the point, e.g. "tread depth", "wiper blades".' },
+        result: { type: "string", enum: ["ok", "mon", "fix", "na"], description: "ok, mon (Monitor), fix (Fix now) or na." },
+        value: { type: "number", description: "Only for a measured point, e.g. tread depth in mm." },
+        note: { type: "string", description: "What they found. Needed for Monitor and Fix now." },
+        by: { type: "string", description: "Who checked it." },
+        date: DATE("Date it was checked, default today"),
+      },
+      ["vehicle", "point", "by"]
+    ),
+    run(i, ctx) {
+      const { F } = ctx;
+      const v = findVehicle(F, i.vehicle);
+      const items = F.checklist.sections.flatMap((sec) => sec.items.map((it) => ({ it, sec: sec.name })));
+      const words = String(i.point ?? "").toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+      const scored = items
+        .map((x) => ({ ...x, s: words.filter((w) => `${x.it.t} ${x.it.h || ""} ${x.sec}`.toLowerCase().includes(w)).length }))
+        .filter((x) => x.s)
+        .sort((a, b) => b.s - a.s);
+      if (!scored.length) throw new AskError("No checklist point matches that. Say a few words from the point, e.g. “tread depth”.");
+      const top = scored.filter((x) => x.s === scored[0].s);
+      if (top.length > 1) throw new AskError(`Which point? It could be: ${top.slice(0, 6).map((x) => x.it.t).join("; ")}.`);
+      const it = top[0].it;
+      const date = askDate(i.date, "date") || F.today;
+      const prev = (v.condition || {})[it.id];
+      const r = logEntry(prev, it, { itemId: it.id, result: i.result, value: i.value, note: text(i.note, LOG_LIMITS.note), date, by: text(i.by, LOG_LIMITS.by) }, F.today, null);
+      if ("error" in r) throw new AskError(r.error);
+      const e = r.entry;
+      const label = { ok: "OK", mon: "Monitor", fix: "Fix now", na: "N/A" }[e.s as string];
+      return propose(
+        ctx,
+        "log_point",
+        `Log “${it.t}” on ${vLabel(v)} as ${label}${r.value !== null ? ` (${r.value}${(it.m as { u?: string } | undefined)?.u ? " " + (it.m as { u: string }).u : ""})` : ""} on ${fmtDay(date)}, checked by ${e.l!.by}${e.n ? `: ${e.n}` : ""}?`,
+        "Log it",
+        `Logged on ${v.name}.`,
+        {
+          method: "POST",
+          path: `${vehiclePath(v)}/points`,
+          body: { itemId: it.id, result: e.s, ...(r.value !== null ? { value: r.value } : {}), note: e.n || "", date, by: e.l!.by },
+        }
       );
     },
   },

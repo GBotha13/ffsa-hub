@@ -158,6 +158,21 @@ describe("tools that change something propose, and never write", () => {
     expect((await run("mark_fixed", { vehicle: "Almera", point: "wipers", by: "x", work: "y" })).output).toMatchObject({ error: expect.stringMatching(/nothing marked Fix now or Monitor/) });
   });
 
+  it("log_point: the points route, graded like the inspection form, and asks which point when unsure", async () => {
+    const F = fleet();
+    const tread = F.checklist.sections.flatMap((s) => s.items).find((it) => it.m && /tread/i.test(it.t));
+    if (tread) {
+      const r = await run("log_point", { vehicle: "Kombi", point: tread.t, value: 2.5, note: "Rear tyres", by: "Gideon" });
+      expect(r.proposal!.request).toMatchObject({ method: "POST", path: `/api/vehicles/fleet/vehicles/${UUIDS.kombi}/points`, body: { itemId: tread.id, result: "mon", value: 2.5, by: "Gideon" } });
+      expect(isProposal(r.proposal)).toBe(true);
+    }
+    const wipers = F.checklist.sections.flatMap((s) => s.items).find((it) => /wiper/i.test(it.t))!;
+    const ok = await run("log_point", { vehicle: "Kombi", point: wipers.t, result: "ok", by: "Motech", note: "New blades" });
+    expect(ok.proposal!.confirm).toMatch(/as OK .*checked by Motech: New blades\?/);
+    expect((await run("log_point", { vehicle: "Kombi", point: wipers.t, result: "fix", by: "Motech" })).output).toMatchObject({ error: expect.stringMatching(/what you found/) });
+    expect((await run("log_point", { vehicle: "Kombi", point: "zzzz", result: "ok", by: "x" })).output).toMatchObject({ error: expect.stringMatching(/No checklist point/) });
+  });
+
   it("every proposal is one the page will send", async () => {
     for (const r of [
       await run("log_km", { vehicle: "Kombi", km: 300_000 }),

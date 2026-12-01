@@ -43,6 +43,7 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 export const ASK_ROUTES: { method: AskMethod; path: RegExp; what: string }[] = [
   { method: "POST", path: new RegExp(`^/api/vehicles/fleet/vehicles/${UUID}/km$`), what: "log a km reading" },
   { method: "POST", path: new RegExp(`^/api/vehicles/fleet/vehicles/${UUID}/fixed$`), what: "mark a point fixed" },
+  { method: "POST", path: new RegExp(`^/api/vehicles/fleet/vehicles/${UUID}/points$`), what: "log a result on one point" },
   { method: "PATCH", path: new RegExp(`^/api/vehicles/fleet/vehicles/${UUID}$`), what: "change a vehicle's details" },
   { method: "POST", path: /^\/api\/vehicles\/fleet\/visits$/, what: "book or log a workshop visit" },
   { method: "PUT", path: new RegExp(`^/api/vehicles/fleet/visits/${UUID}$`), what: "record a workshop visit's outcome" },
