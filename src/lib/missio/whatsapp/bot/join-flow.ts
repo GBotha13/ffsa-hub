@@ -52,7 +52,8 @@ import {
   joinClose,
   joinEmailAsk,
 } from "./join-copy";
-import { CHOOSE } from "./copy";
+import { CHOOSE, MAIN_MENU } from "./copy";
+import { withHumanFirst } from "./messages";
 import type { FlowDecision, FlowInput, FlowSession } from "./flow";
 import type { BotMessage, JoinData } from "./types";
 import type { ConnectResponseRow, ConnectSource } from "@/lib/missio/db-types";
@@ -74,6 +75,10 @@ const RESERVED = new Set([
   "talk to a person", "a person", "person", "pastor", "a pastor", "talk to a pastor", "human", "talk to someone",
   "stop", "unsubscribe", "start",
 ]);
+/** Main-menu titles are never an answer (e.g. a name): "I’m new here" typed at the name step is a miss. */
+const MENU_TITLES: ReadonlySet<string> = new Set(MAIN_MENU.map((r) => r.title));
+/** Same as the serve flow: from the second miss in a row at one step, “Talk to a person” goes first. */
+export const JOIN_MISSES_BEFORE_HUMAN_FIRST = 2;
 
 export type JoinStep =
   | "name" | "email" | "visit" | "area" | "house" | "knows" | "knows_who"
@@ -191,7 +196,11 @@ function miss(session: NonNullable<FlowSession>, step: JoinStep): FlowDecision {
     question.kind === "text"
       ? { kind: "text", body: `${JOIN_RETRY_TEXT} ${question.body}` }
       : { ...question, body: `${JOIN_RETRY_CHOICE}\n\n${question.body}` };
-  return { replies: [message], session: { ...session, failures: session.failures + 1 } };
+  const failures = session.failures + 1;
+  return {
+    replies: [failures >= JOIN_MISSES_BEFORE_HUMAN_FIRST ? withHumanFirst(message) : message],
+    session: { ...session, failures },
+  };
 }
 
 /** Free text that isn't a reserved word, a tap, or empty. */
@@ -199,6 +208,7 @@ function freeText(input: FlowInput, max: number): string | null {
   const raw = typed(input).replace(/\s+/g, " ").trim();
   if (!raw) return null;
   if (RESERVED.has(loose(raw))) return null;
+  if ([...MENU_TITLES].some((t) => loose(t) === loose(raw))) return null;
   return raw.slice(0, max);
 }
 
@@ -401,16 +411,22 @@ export type JoinResponseRow = Pick<
   phone: string;
 };
 
-export function joinResponseRow(answers: JoinAnswers, ctx: { orgId: string; phoneE164: string; consentAt: string }): JoinResponseRow {
+/**
+ * What the engine hands the store: the person's answers plus the sender's
+ * number and the server's consent time. No source, consent version or
+ * opt-in: the store sets those itself (toJoinInsert).
+ */
+export type JoinResponseInput = Omit<JoinResponseRow, "source" | "campus" | "consent_version" | "whatsapp_opt_in">;
+
+/** The answers as a store input. consentAt is the server clock at “I agree”, never their text. */
+export function joinResponseInput(answers: JoinAnswers, ctx: { orgId: string; phoneE164: string; consentAt: Date }): JoinResponseInput {
   return {
     org_id: ctx.orgId,
-    source: "whatsapp",
     name: answers.name,
     phone: ctx.phoneE164,
     email: answers.email,
     visit_type: answers.visitType,
     area: answers.area,
-    campus: "potch",
     wants_house_church: answers.wantsHouseChurch,
     knows_someone: answers.knowsSomeone,
     knows_someone_names: answers.knowsSomeoneNames,
@@ -423,7 +439,97 @@ export function joinResponseRow(answers: JoinAnswers, ctx: { orgId: string; phon
     baptism_interest: answers.baptismInterest,
     wants_prayer: answers.wantsPrayer,
     prayer_request: answers.prayerRequest,
-    data_consent_at: ctx.consentAt,
+    data_consent_at: ctx.consentAt.toISOString(),
+  };
+}
+
+/** @deprecated name kept for tests: the full row the store writes. */
+export function joinResponseRow(answers: JoinAnswers, ctx: { orgId: string; phoneE164: string; consentAt: string }): JoinResponseRow {
+  return toJoinInsert(joinResponseInput(answers, { ...ctx, consentAt: new Date(ctx.consentAt) }));
+}
+
+const VISIT_IDS: ReadonlySet<string> = new Set(JOIN_VISIT.map((o) => o.id));
+const AGE_IDS: ReadonlySet<string> = new Set(JOIN_AGE.map((o) => o.id));
+const LIFE_IDS: ReadonlySet<string> = new Set(JOIN_LIFE.map((o) => o.id));
+const HEARD_IDS: ReadonlySet<string> = new Set(JOIN_HEARD.map((o) => o.id));
+const INTEREST_IDS: ReadonlySet<string> = new Set(["yes", "maybe", "no"]);
+const E164 = /^\+[1-9]\d{6,14}$/;
+
+const text = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+const nullOr = (v: unknown, ok: (v: unknown) => boolean) => v === null || ok(v);
+
+/**
+ * draft.md §10's application checks for a new submit, plus 471's pair
+ * checks and enums. Returns the names of the rules broken (never values),
+ * so a log line carries no personal detail. Empty means safe to write.
+ */
+export function joinInputProblems(input: JoinResponseInput): string[] {
+  const p: string[] = [];
+  const i = input as Record<string, unknown>;
+  if (!text(i.org_id, 64)) p.push("org_id");
+  if (!text(i.name, MAX_JOIN_NAME) || String(i.name).trim().length < 2) p.push("name");
+  if (typeof i.phone !== "string" || !E164.test(i.phone)) p.push("phone");
+  if (!nullOr(i.email, (v) => typeof v === "string" && v.length <= MAX_JOIN_EMAIL && EMAIL.test(v))) p.push("email");
+  if (typeof i.visit_type !== "string" || !VISIT_IDS.has(i.visit_type)) p.push("visit_type");
+  if (!text(i.area, MAX_JOIN_SHORT)) p.push("area");
+  if (typeof i.wants_house_church !== "boolean") p.push("wants_house_church");
+  if (!nullOr(i.knows_someone, (v) => typeof v === "boolean")) p.push("knows_someone");
+  // 471: knows_someone_names only when knows_someone is true (and then required by the flow).
+  if (i.knows_someone === true ? !text(i.knows_someone_names, MAX_JOIN_SHORT) : i.knows_someone_names !== null) p.push("knows_someone_names");
+  if (typeof i.age_range !== "string" || !AGE_IDS.has(i.age_range)) p.push("age_range");
+  if (typeof i.life_stage !== "string" || !LIFE_IDS.has(i.life_stage)) p.push("life_stage");
+  if (i.life_stage === "other" ? !text(i.life_stage_other, MAX_JOIN_SHORT) : i.life_stage_other !== null) p.push("life_stage_other");
+  if (typeof i.heard_about !== "string" || !HEARD_IDS.has(i.heard_about)) p.push("heard_about");
+  if (i.heard_about === "other" ? !text(i.heard_about_other, MAX_JOIN_SHORT) : i.heard_about_other !== null) p.push("heard_about_other");
+  if (typeof i.baptized !== "boolean") p.push("baptized");
+  if (i.baptized === false ? !(typeof i.baptism_interest === "string" && INTEREST_IDS.has(i.baptism_interest)) : i.baptism_interest !== null) {
+    p.push("baptism_interest");
+  }
+  if (typeof i.wants_prayer !== "boolean") p.push("wants_prayer");
+  if (i.wants_prayer === true ? !text(i.prayer_request, MAX_JOIN_PRAYER) : i.prayer_request !== null) p.push("prayer_request");
+  if (typeof i.data_consent_at !== "string" || Number.isNaN(Date.parse(i.data_consent_at))) p.push("data_consent_at");
+  return p;
+}
+
+export class JoinRowInvalidError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`[missio-whatsapp] join row refused: ${problems.join(", ")}`);
+    this.name = "JoinRowInvalidError";
+  }
+}
+
+/**
+ * The exact service-role insert, field by field. Nothing else from the
+ * caller gets through: no spread, so an unknown key, a source or a consent
+ * version on the input is dropped. source, campus, consent_version and
+ * whatsapp_opt_in are constants here. Throws JoinRowInvalidError when a
+ * §10 / 471 rule is broken, so an invalid row is never written.
+ */
+export function toJoinInsert(input: JoinResponseInput): JoinResponseRow {
+  const problems = joinInputProblems(input);
+  if (problems.length > 0) throw new JoinRowInvalidError(problems);
+  return {
+    org_id: input.org_id,
+    source: "whatsapp",
+    name: input.name.trim(),
+    phone: input.phone,
+    email: input.email,
+    visit_type: input.visit_type,
+    area: String(input.area).trim(), // checked non-empty above
+    campus: "potch",
+    wants_house_church: input.wants_house_church,
+    knows_someone: input.knows_someone,
+    knows_someone_names: input.knows_someone_names,
+    age_range: input.age_range,
+    life_stage: input.life_stage,
+    life_stage_other: input.life_stage_other,
+    heard_about: input.heard_about,
+    heard_about_other: input.heard_about_other,
+    baptized: input.baptized,
+    baptism_interest: input.baptism_interest,
+    wants_prayer: input.wants_prayer,
+    prayer_request: input.prayer_request,
+    data_consent_at: input.data_consent_at,
     consent_version: JOIN_CONSENT_VERSION,
     whatsapp_opt_in: true,
   };

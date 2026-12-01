@@ -526,8 +526,8 @@ describe("never a house", () => {
 
   it("the store's join write only touches the connect card table", () => {
     const src = readFileSync(path.join(__dirname, "../supabase-store.ts"), "utf8");
-    const body = src.slice(src.indexOf("async insertJoinResponse"), src.indexOf("async setServingInterestNote"));
-    expect(body).toMatch(/from\(CONNECT_RESPONSES\)\.insert\(row\)/);
+    const body = src.slice(src.indexOf("async insertJoinResponse"), src.indexOf("async clearConnectWhatsAppOptIn"));
+    expect(body).toMatch(/from\(CONNECT_RESPONSES\)\.insert\(toJoinInsert\(input\)\)/);
     expect(src).toMatch(/const CONNECT_RESPONSES = "connect_responses";/);
     expect(src).not.toMatch(/missio_placements|house_church_members|preferred_house_id/);
     expect(body).not.toMatch(/missio_followups/);

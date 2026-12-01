@@ -28,7 +28,7 @@ import type { WhatsAppServeInput, WhatsAppServeResult } from "@/lib/missio/serve
 import { JOIN_URL_PLACEHOLDER, ONRAMP_LINK_FAILED } from "./copy";
 import { decide, SESSION_IDLE_MS, welcome, type FlowDecision } from "./flow";
 import { MISSIO_WA_JOIN_ENABLED } from "./join-flags";
-import { joinResponseRow } from "./join-flow";
+import { joinInputProblems, joinResponseInput, startJoin } from "./join-flow";
 import type { Limiter } from "./limiter";
 import { interactiveProblem, readableBody } from "./messages";
 import { notifyLeaderByTemplate, type NotifyDeps } from "./templates";
@@ -199,11 +199,24 @@ export async function processBotJob(deps: BotDeps, job: BotJob): Promise<BotResu
     let nextSession = decision.session;
     if (decision.joinResponse) {
       // Consent given. One connect card row; the 332 trigger opens the
-      // follow-up at stage new. A write error throws: nothing is sent and the
-      // session stays at consent, so tapping “I agree” again retries.
-      await store.insertJoinResponse(
-        joinResponseRow(decision.joinResponse, { orgId: job.orgId, phoneE164: thread.phone_e164, consentAt: now().toISOString() })
-      );
+      // follow-up at stage new. data_consent_at is this server's clock;
+      // the store sets source, consent version and opt-in itself.
+      // A row that breaks a §10 / 471 rule is never written: they start
+      // again (only rule names are logged, never values).
+      // A write error throws: nothing is sent and the session stays at
+      // consent, so tapping “I agree” again retries.
+      const input = joinResponseInput(decision.joinResponse, { orgId: job.orgId, phoneE164: thread.phone_e164, consentAt: now() });
+      const problems = joinInputProblems(input);
+      if (problems.length > 0) {
+        console.error("[missio-whatsapp-bot] join row refused; starting again", problems.join(","));
+        decision = startJoin(decision.joinResponse.origin);
+        nextSession = decision.session;
+      } else if (await store.joinResponseSince(job.orgId, thread.phone_e164, session?.data?.join?.startedAt ?? session?.created_at ?? now().toISOString())) {
+        // Already written on an earlier try whose session save failed: don't write a second card.
+        console.error("[missio-whatsapp-bot] join card already written for this session; not writing again");
+      } else {
+        await store.insertJoinResponse(input);
+      }
     }
     if (decision.interest && decision.interest.teams.length > 0) {
       const saved = await store.insertServingInterest({
@@ -297,6 +310,10 @@ export async function processBotJob(deps: BotDeps, job: BotJob): Promise<BotResu
       }
     }
 
+    // Stamp the start of a join talk-through (server clock), kept on every step.
+    if (nextSession && "flow" in nextSession && nextSession.data.join && !nextSession.data.join.startedAt) {
+      nextSession = { ...nextSession, data: { ...nextSession.data, join: { ...nextSession.data.join, startedAt: now().toISOString() } } };
+    }
     if (nextSession && "close" in nextSession) await store.closeSession(job.threadId, nextSession.close);
     else if (nextSession) {
       await store.saveSession({ orgId: job.orgId, threadId: job.threadId, ...nextSession, wamid: job.wamid });

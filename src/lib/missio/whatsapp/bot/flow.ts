@@ -500,6 +500,17 @@ export function decide(input: FlowInput): FlowDecision {
     return choice ? go(choice) : miss(session, input);
   }
 
+  // The join flag flipped on while an old serve on-ramp “I’m new” session
+  // was open. A menu choice (tapped or typed) goes there; at the name step
+  // the typed name carries over into the join talk-through; after the link
+  // was sent, the talk-through starts again cleanly. Never the serve link.
+  if (join && session.flow === "onramp" && session.data.onrampKind === "new") {
+    const choice = mainChoice(input);
+    if (choice) return go(choice);
+    if (session.step === "name") return joinStep({ flow: "menu", step: "join_name", data: { join: { origin: "menu" } }, failures: 0 }, input);
+    return startJoin("menu");
+  }
+
   // Mid-serve or mid-on-ramp, a tap on the main menu (an older message) changes course.
   if (input.inbound.replyId && MAIN_MENU.some((r) => r.id === input.inbound.replyId)) {
     return go(input.inbound.replyId as MenuId);

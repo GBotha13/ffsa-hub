@@ -86,7 +86,14 @@ export const JOIN_CONSENT_QUESTION =
   "You can reply STOP at any time if you don’t want WhatsApp messages from Missio.\n\n" +
   "Are you happy for us to keep these details?";
 export const JOIN_AGREE = "I agree";
-export const JOIN_DECLINED = "That’s all right. We won’t save this. If you change your mind, type menu.";
+/**
+ * Consent No. Accurate to what happens: no connect card or follow-up is
+ * written and the bot clears the answers it was holding; the chat itself
+ * stays in the Hub inbox like any message to this number (the welcome
+ * already says pastors can see this chat).
+ */
+export const JOIN_DECLINED =
+  "That’s all right. We haven’t added your answers to our records, and we’ve cleared them from this sign-up. Our pastors can still see this chat, as with any message to this number. If you change your mind, type menu.";
 
 // Close — always a pastor; never a house name.
 export function joinClose(firstName: string | null, wantsHouseChurch: boolean): string {
