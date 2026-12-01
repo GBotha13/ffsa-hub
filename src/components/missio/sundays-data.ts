@@ -1,0 +1,25 @@
+/**
+ * Sundays data loading. Re-exports Backend's loadMissioSundayTeamRoster and
+ * wraps loadMissioSundayPlan so the board stays dark while the flag is off.
+ */
+import { PCO_SUNDAYS_ENABLED } from "@/lib/missio/serve-join/flags";
+import {
+  loadMissioSundayPlan,
+  type LoadSundayOptions,
+  type PcoSundayResult,
+} from "@/lib/missio/serve-join/pco-services";
+import {
+  loadMissioSundayTeamRoster,
+  MISSIO_SUNDAY_ROSTER_ROLES,
+} from "@/lib/missio/serve-join/pco-roster";
+
+export { loadMissioSundayTeamRoster, MISSIO_SUNDAY_ROSTER_ROLES as MISSIO_SUNDAYS_ROLES };
+
+export async function loadSundaysBoard(
+  options: LoadSundayOptions = {}
+): Promise<{ enabled: false } | { enabled: true; result: PcoSundayResult }> {
+  const enabled = options.enabled ?? PCO_SUNDAYS_ENABLED;
+  if (!enabled) return { enabled: false };
+  const result = await loadMissioSundayPlan(options);
+  return { enabled: true, result };
+}
