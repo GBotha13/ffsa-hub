@@ -19,7 +19,11 @@
 --   * life_stage_other only when life_stage is other
 --   * heard_about_other only when heard_about is other
 --   * baptism_interest only when baptized is false
--- They reject inconsistent combinations. They do not require
+-- They reject inconsistent combinations, including a set
+-- child with a NULL parent. Boolean parents use IS TRUE /
+-- IS FALSE (NULL is not true/false). Text parents use
+-- IS NOT DISTINCT FROM 'other' because NULL = 'other'
+-- is NULL and a NULL CHECK passes. They do not require
 -- the conditional field when the parent is set.
 --
 -- Does not touch missio_followups. Does not add
@@ -206,14 +210,14 @@ ALTER TABLE public.connect_responses
 
 ALTER TABLE public.connect_responses
   ADD CONSTRAINT connect_responses_life_stage_other_when_other_check
-  CHECK (life_stage_other IS NULL OR life_stage = 'other');
+  CHECK (life_stage_other IS NULL OR life_stage IS NOT DISTINCT FROM 'other');
 
 ALTER TABLE public.connect_responses
   DROP CONSTRAINT IF EXISTS connect_responses_heard_about_other_when_other_check;
 
 ALTER TABLE public.connect_responses
   ADD CONSTRAINT connect_responses_heard_about_other_when_other_check
-  CHECK (heard_about_other IS NULL OR heard_about = 'other');
+  CHECK (heard_about_other IS NULL OR heard_about IS NOT DISTINCT FROM 'other');
 
 ALTER TABLE public.connect_responses
   DROP CONSTRAINT IF EXISTS connect_responses_baptism_interest_when_not_baptized_check;
