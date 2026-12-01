@@ -9,6 +9,7 @@ import { missioPortalClass } from "../portal";
 import { entryText, formatWhen, newestFirst, STAGE_LABEL, STAGES } from "./format";
 import type { FollowUpClient } from "./client";
 import type { FollowUpItem, FollowUpStage, PersonRef, TimelineEntry } from "./types";
+import { JoinFieldsList } from "./join-fields";
 import styles from "./follow-up.module.css";
 
 export function TimelineSheet({
@@ -20,6 +21,7 @@ export function TimelineSheet({
   onStage,
   onLeader,
   onAdd,
+  initialEntries,
 }: {
   person: FollowUpItem;
   canWrite: boolean;
@@ -30,8 +32,11 @@ export function TimelineSheet({
   onLeader: (leaderContactId: string | null) => Promise<boolean>;
   /** Add straight to a house, skipping the placement steps. */
   onAdd?: () => void;
+  /** When set, skip the fetch so a static preview can render the timeline. */
+  initialEntries?: TimelineEntry[];
 }) {
-  const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
+  const previewed = initialEntries !== undefined;
+  const [entries, setEntries] = useState<TimelineEntry[] | null>(previewed ? initialEntries : null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -40,6 +45,7 @@ export function TimelineSheet({
   const [leaderValue, setLeaderValue] = useState(person.assignedLeader?.contactId ?? "");
 
   useEffect(() => {
+    if (previewed) return;
     let active = true;
     client.timeline(person.key).then(
       (page) => {
@@ -98,6 +104,7 @@ export function TimelineSheet({
       >
         <SheetTitle className={styles.sheetTitle}>{person.displayName}</SheetTitle>
         <SheetDescription className={styles.muted}>What happened</SheetDescription>
+        <JoinFieldsList person={person} />
         {canWrite ? (
           <div className={styles.sheetControls}>
             <label>
