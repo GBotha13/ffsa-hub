@@ -4,6 +4,7 @@
 // thread, outbox unique on (wamid, purpose, seq)). Fake data only — never a
 // real number.
 
+import type { JoinResponseRow } from "../bot/join-flow";
 import type { BotMessage, BotStore, ServingInterestRow, SessionRow, Team } from "../bot/types";
 import { furthestStatus, statusesThatCanBecome, type OutboundStatus } from "../rules";
 import type { MessageRow, StatusInput, ThreadRow, WhatsAppStore } from "../store";
@@ -36,6 +37,15 @@ export type MemoryStore = WhatsAppStore &
     teamsError: boolean;
     /** contact id → first name. */
     contactNames: Map<string, string>;
+    /** connect_responses written by the join talk-through. */
+    connectResponses: Array<JoinResponseRow & { id: string; phone_e164: string }>;
+    /** missio_followups, as 332's attach trigger opens them for an unmatched card. */
+    followups: Array<{ id: string; org_id: string; connect_response_id: string; contact_id: null; stage: "new" }>;
+    /** Tables the join path must never touch. Stays empty. */
+    placements: unknown[];
+    houseChurchMembers: unknown[];
+    /** Make insertJoinResponse fail. */
+    joinInsertError: boolean;
   };
 
 let counter = 0;
@@ -50,7 +60,11 @@ export function memoryStore(orgId: string | null = "org-missio"): MemoryStore {
   const outbox: OutboxRow[] = [];
   const interests: ServingInterestRow[] = [];
   const contactNames = new Map<string, string>();
-  const state = { teams: [] as Team[], teamsError: false };
+  const connectResponses: MemoryStore["connectResponses"] = [];
+  const followups: MemoryStore["followups"] = [];
+  const placements: unknown[] = [];
+  const houseChurchMembers: unknown[] = [];
+  const state = { teams: [] as Team[], teamsError: false, joinInsertError: false };
 
   const findThread = async (org: string, e164: string) => threads.find((t) => t.org_id === org && t.phone_e164 === e164) ?? null;
 
@@ -75,6 +89,16 @@ export function memoryStore(orgId: string | null = "org-missio"): MemoryStore {
     outbox,
     interests,
     contactNames,
+    connectResponses,
+    followups,
+    placements,
+    houseChurchMembers,
+    get joinInsertError() {
+      return state.joinInsertError;
+    },
+    set joinInsertError(value: boolean) {
+      state.joinInsertError = value;
+    },
     get teams() {
       return state.teams;
     },
@@ -325,6 +349,17 @@ export function memoryStore(orgId: string | null = "org-missio"): MemoryStore {
     },
     async contactFirstName(contactId) {
       return contactNames.get(contactId) ?? null;
+    },
+    async insertJoinResponse(row) {
+      if (state.joinInsertError) throw new Error("[missio-whatsapp] join connect insert failed: db error");
+      if (row.source !== "whatsapp") throw new Error("join rows are source whatsapp");
+      const id = nextId("connect");
+      connectResponses.push({ ...row, id, phone_e164: row.phone });
+      // 332 attach trigger: an unmatched card opens a follow-up at stage new
+      // (or attaches to an open one for the same number).
+      const open = followups.find((f) => f.org_id === row.org_id && connectResponses.some((c) => c.id === f.connect_response_id && c.phone_e164 === row.phone));
+      if (!open) followups.push({ id: nextId("followup"), org_id: row.org_id, connect_response_id: id, contact_id: null, stage: "new" });
+      return { id };
     },
   };
 }

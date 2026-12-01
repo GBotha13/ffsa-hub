@@ -62,6 +62,29 @@ export type SessionData = {
   photoConsent?: boolean;
   /** missio_serve_submissions id written for this session. */
   signupId?: string;
+  /** Join talk-through answers so far (join-flow.ts). Only when MISSIO_WA_JOIN_ENABLED is on. */
+  join?: JoinData;
+};
+
+/** Join talk-through answers so far. Null means "asked and skipped". */
+export type JoinData = {
+  origin?: "menu" | "keyword";
+  name?: string;
+  email?: string | null;
+  visitType?: "first_time" | "been_a_while" | "regular";
+  area?: string;
+  wantsHouseChurch?: boolean;
+  knowsSomeone?: boolean | null;
+  knowsSomeoneNames?: string | null;
+  ageRange?: "under_18" | "18_24" | "25_34" | "35_44" | "45_54" | "55_64" | "65_plus";
+  lifeStage?: "high_school" | "university" | "working" | "retired" | "other";
+  lifeStageOther?: string | null;
+  heardAbout?: "friend_family" | "social" | "google" | "walked_past" | "other";
+  heardAboutOther?: string | null;
+  baptized?: boolean;
+  baptismInterest?: "yes" | "maybe" | "no" | null;
+  wantsPrayer?: boolean;
+  prayerRequest?: string | null;
 };
 
 export type SessionRow = {
@@ -134,6 +157,13 @@ export interface BotStore {
   serveFormTeams(orgId: string): Promise<Team[]>;
   /** The linked person's first (or preferred) name, for "Thank you, Kea". */
   contactFirstName(contactId: string): Promise<string | null>;
+  /**
+   * Join talk-through, on consent only: one connect card row
+   * (source whatsapp). Migration 332's attach trigger opens (or attaches
+   * to) the missio_followups row at stage new. Never a placement, a house
+   * membership or a preferred house. Throws on a write error.
+   */
+  insertJoinResponse(row: import("./join-flow").JoinResponseRow): Promise<{ id: string }>;
 }
 
 export type { BotHandoffReason, BotMode };

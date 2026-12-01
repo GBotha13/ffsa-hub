@@ -27,6 +27,8 @@ import { SERVE_JOIN_ONRAMP_ENABLED } from "@/lib/missio/serve-join/flags";
 import type { WhatsAppServeInput, WhatsAppServeResult } from "@/lib/missio/serve-join/whatsapp-serve";
 import { JOIN_URL_PLACEHOLDER, ONRAMP_LINK_FAILED } from "./copy";
 import { decide, SESSION_IDLE_MS, welcome, type FlowDecision } from "./flow";
+import { MISSIO_WA_JOIN_ENABLED } from "./join-flags";
+import { joinResponseRow } from "./join-flow";
 import type { Limiter } from "./limiter";
 import { interactiveProblem, readableBody } from "./messages";
 import { notifyLeaderByTemplate, type NotifyDeps } from "./templates";
@@ -41,6 +43,8 @@ export type BotDeps = {
   now?: () => Date;
   /** Default off. When true, “I’m new” / “I want to serve” issue a form link. */
   onrampEnabled?: boolean;
+  /** Default MISSIO_WA_JOIN_ENABLED (off). When true, the join talk-through (join-flow.ts) runs. */
+  joinEnabled?: boolean;
   issueJoinLink?: (input: { orgId: string; threadId: string; e164: string; name: string }) => Promise<string | null>;
   submitWhatsAppServe?: (input: WhatsAppServeInput) => Promise<{ ok: true; body: WhatsAppServeResult } | { ok: false }>;
   loadServeFormContext?: (orgId: string) => Promise<{
@@ -161,6 +165,7 @@ export async function processBotJob(deps: BotDeps, job: BotJob): Promise<BotResu
     if (name && !profile?.firstName) profile = { ...profile, firstName: name };
     const lifted = job.optChange === "opt_in" && job.wasOptedOut;
     const onrampEnabled = deps.onrampEnabled ?? SERVE_JOIN_ONRAMP_ENABLED;
+    const joinEnabled = deps.joinEnabled ?? MISSIO_WA_JOIN_ENABLED;
     let decision: FlowDecision = lifted
       ? welcome()
       : decide({
@@ -169,6 +174,7 @@ export async function processBotJob(deps: BotDeps, job: BotJob): Promise<BotResu
           teams,
           name,
           onrampEnabled,
+          joinEnabled,
           questions: formContext.questions,
           houses: formContext.houses,
           profile,
@@ -191,6 +197,14 @@ export async function processBotJob(deps: BotDeps, job: BotJob): Promise<BotResu
 
     // ── Writes, before anything is sent ──
     let nextSession = decision.session;
+    if (decision.joinResponse) {
+      // Consent given. One connect card row; the 332 trigger opens the
+      // follow-up at stage new. A write error throws: nothing is sent and the
+      // session stays at consent, so tapping “I agree” again retries.
+      await store.insertJoinResponse(
+        joinResponseRow(decision.joinResponse, { orgId: job.orgId, phoneE164: thread.phone_e164, consentAt: now().toISOString() })
+      );
+    }
     if (decision.interest && decision.interest.teams.length > 0) {
       const saved = await store.insertServingInterest({
         orgId: job.orgId,

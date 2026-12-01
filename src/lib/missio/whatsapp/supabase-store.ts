@@ -29,6 +29,7 @@ const STATUS_EVENTS = "missio_whatsapp_status_events";
 const SESSIONS = "missio_whatsapp_bot_sessions";
 const OUTBOX = "missio_whatsapp_bot_outbox";
 const INTERESTS = "missio_serving_interests";
+const CONNECT_RESPONSES = "connect_responses";
 
 /** Postgres unique violation: the row was already there. */
 const isDuplicate = (error: { code?: string } | null | undefined) => error?.code === "23505";
@@ -370,6 +371,17 @@ export function supabaseWhatsAppStore(admin: Client): WhatsAppStore & BotStore {
         "serving interest insert"
       ) as { id: string };
       return { id: row.id };
+    },
+
+    async insertJoinResponse(row) {
+      // connect_responses only. phone_e164 and match_status are set by the
+      // 332 triggers; the attach trigger opens the follow-up at stage new.
+      // Never a placement, a house membership or a preferred house.
+      const inserted = check(
+        await admin.from(CONNECT_RESPONSES).insert(row).select("id").single(),
+        "join connect insert"
+      ) as { id: string };
+      return { id: inserted.id };
     },
 
     async setServingInterestNote(id, note) {
