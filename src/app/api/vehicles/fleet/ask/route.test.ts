@@ -25,8 +25,9 @@ vi.mock("@/lib/fleet/api", async (orig) => ({
 }));
 vi.mock("@/lib/fleet/load", () => ({ loadFleet: async () => ({ F: seedFleetData("2026-11-17"), coordinator: { name: "Pieter" } }) }));
 vi.mock("@/lib/rate-limit", () => ({ getRateLimiter: () => ({ hit: async () => ({ allowed: true, remaining: 29, resetAt: new Date() }) }), retryAfterSeconds: () => 1 }));
+let budgetError: unknown = null;
 vi.mock("@/services/ai-assistant", () => ({
-  sumAssistantTokensSince: async () => ({ tokens: 0, error: null }),
+  sumAssistantTokensSince: async () => ({ tokens: 0, error: budgetError }),
   logAssistantQuery: async (_s: unknown, row: Record<string, unknown>) => (logged.push(row), { error: null }),
 }));
 vi.mock("@/services/fleet", () => ({ getFleetFixes: vi.fn(), getFleetInspections: vi.fn(), getFleetOdometerReadings: vi.fn(), getFleetVisit: vi.fn() }));
@@ -41,6 +42,7 @@ describe("POST /api/vehicles/fleet/ask", () => {
     sent.length = 0;
     logged.length = 0;
     canManage = true;
+    budgetError = null;
   });
   afterEach(() => {
     process.env = { ...env };
@@ -74,6 +76,14 @@ describe("POST /api/vehicles/fleet/ask", () => {
     canManage = false;
     await ask([{ role: "user", content: "Hi" }]);
     expect((sent[0].tools as { name: string }[]).map((t) => t.name)).not.toContain("log_km");
+  });
+
+  it("fails closed when today's usage can't be read: nothing is sent", async () => {
+    process.env.FLEET_ASK_ENABLED = "true";
+    process.env.ANTHROPIC_API_KEY = "k";
+    budgetError = { message: "relation does not exist" };
+    expect((await ask([{ role: "user", content: "Hi" }])).status).toBe(503);
+    expect(sent).toHaveLength(0);
   });
 
   it("refuses a conversation that doesn't end with a question", async () => {

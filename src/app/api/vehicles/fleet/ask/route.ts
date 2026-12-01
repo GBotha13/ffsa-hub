@@ -17,8 +17,9 @@ import { getFleetFixes, getFleetInspections, getFleetOdometerReadings, getFleetV
 // read, and nothing is written here. A change comes back as a proposal, which the page sends
 // to Fleet's own route only when the user taps its button.
 //
-// Cost: a rolling 24 h token budget per person, logged to ai_assistant_queries with the Hub
-// assistant (page_path "/bookings/vehicles/fleet#ask"), and 30 questions per 10 minutes.
+// Cost: a rolling 24 h token budget per person (fails closed if the log can't be read),
+// logged to ai_assistant_queries with the Hub assistant (page_path
+// "/bookings/vehicles/fleet#ask"), and 30 questions per 10 minutes.
 
 export const maxDuration = 60;
 
@@ -43,9 +44,14 @@ export async function POST(request: Request) {
       { error: "That’s a lot of questions at once. Try again in a few minutes." },
       { status: 429, headers: { "Retry-After": String(retryAfterSeconds(limit)) } }
     );
-  // If the log can't be read, don't block.
+  // The daily budget fails closed (Jack's review of #793): if the log can't be read, Ask
+  // doesn't run, so a broken log can never mean unmetered use.
   const used = await sumAssistantTokensSince(supabase, user.id, new Date(Date.now() - 24 * 3600e3));
-  if (!used.error && used.tokens >= fleetAskDailyTokens())
+  if (used.error) {
+    console.error("[fleet-ask] budget log unreadable");
+    return NextResponse.json({ error: "Ask can’t check today’s limit just now. Try again in a few minutes." }, { status: 503 });
+  }
+  if (used.tokens >= fleetAskDailyTokens())
     return NextResponse.json({ error: "You’ve reached today’s limit for Ask. It frees up over the next 24 hours." }, { status: 429 });
 
   let fleet;

@@ -182,8 +182,8 @@ export function AskPanel() {
         }}
         aria-label="Ask about the fleet"
         className={cn(
-          "fixed bottom-40 right-4 z-40 flex h-14 w-14 items-center justify-center border-2 border-ink bg-ink font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white md:bottom-20 md:right-5",
-          busy && "bg-[#FFB801] text-ink",
+          "fixed bottom-40 right-4 z-40 flex h-14 w-14 items-center justify-center border-2 border-[color:var(--ink-bg)] bg-[color:var(--ink-bg)] font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[color:var(--on-ink)] md:bottom-20 md:right-5",
+          busy && "bg-yellow text-[#0A0A0A]",
           open && "hidden"
         )}
       >
@@ -191,12 +191,12 @@ export function AskPanel() {
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Ask" className="fixed inset-0 z-[60] flex flex-col bg-white md:inset-y-0 md:left-auto md:right-0 md:w-[440px] md:border-l-2 md:border-ink">
-          <div className="flex items-center justify-between bg-ink px-4 py-2 text-white">
+        <div role="dialog" aria-label="Ask" className="fixed inset-0 z-[60] flex flex-col bg-surface-1 text-ink md:inset-y-0 md:left-auto md:right-0 md:w-[440px] md:border-l-2 md:border-ink">
+          <div className="flex items-center justify-between bg-[color:var(--ink-bg)] px-4 py-2 text-[color:var(--on-ink)]">
             <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em]">Ask · Fleet</span>
             <div className="flex gap-1">
               {turns.length > 0 && (
-                <button type="button" onClick={clear} className="min-h-11 px-3 font-mono text-[10px] uppercase tracking-[0.14em] text-white/80 hover:text-white">
+                <button type="button" onClick={clear} className="min-h-11 px-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--on-ink)] opacity-80 hover:opacity-100">
                   New chat
                 </button>
               )}
@@ -209,11 +209,12 @@ export function AskPanel() {
           <div ref={logRef} className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4 text-[15px] leading-snug text-ink">
             {!turns.length && (
               <div>
-                <p className="text-[#55524A]">Ask about the vehicles, or tell Fleet what to record. Nothing changes until you tap the button it shows you. Try one of these:</p>
+                <p className="text-[color:var(--text-muted)]">Ask about the vehicles, or tell Fleet what to record. Nothing changes until you tap the button it shows you. Try one of these:</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {SUGGEST.map((s) => (
-                    <button key={s} type="button" onClick={() => send(s)} className="min-h-11 border border-[#DEDACE] bg-[#F4F2EA] px-3 py-2 text-left text-[14px] hover:border-ink">
-                      {s}
+                    <button key={s} type="button" onClick={() => send(s)} className="min-h-11 border border-rule-strong bg-bone px-3 py-2 text-left hover:border-ink">
+                      {/* The Hub's button style (mono, bold, capitals) would apply: plain text here (Jack's review of #793). */}
+                      <span className="font-sans text-[14px] font-normal normal-case leading-snug tracking-normal text-ink">{s}</span>
                     </button>
                   ))}
                 </div>
@@ -221,17 +222,17 @@ export function AskPanel() {
             )}
             {turns.map((t, ti) =>
               t.role === "user" ? (
-                <div key={ti} className="ml-8 border-l-[3px] border-[#FFB801] bg-[#F4F2EA] px-3 py-2 break-words">
+                <div key={ti} className="ml-8 border-l-[3px] border-yellow bg-bone px-3 py-2 break-words">
                   {t.content}
                 </div>
               ) : (
                 <div key={ti} className="mr-4 space-y-2 break-words">
-                  {t.pending ? <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8578]">Thinking…</p> : t.content ? <Rich text={t.content} /> : null}
+                  {t.pending ? <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[color:var(--text-quiet)]">Thinking…</p> : t.content ? <Rich text={t.content} /> : null}
                   {t.cards?.map((c) => (
-                    <div key={c.id} className="border border-ink bg-white">
+                    <div key={c.id} className="border border-ink bg-surface-1">
                       <p className="px-3 py-2 text-[14px]">{c.confirm}</p>
-                      {c.clash && <p className="border-t border-[#E7E4D9] px-3 py-2 text-[14px] text-[#8A6400]">{c.clash}</p>}
-                      <div className="border-t border-[#E7E4D9] px-3 py-2">
+                      {c.clash && <p className="border-t border-rule px-3 py-2 text-[14px] text-amber">{c.clash}</p>}
+                      <div className="border-t border-rule px-3 py-2">
                         {c.state === "open" && (
                           <div className="flex gap-2">
                             <ActionButton tone="solid" onClick={() => confirm(ti, c, !!c.clash)}>
@@ -240,12 +241,12 @@ export function AskPanel() {
                             <ActionButton onClick={() => setCard(ti, c.id, { state: "cancelled" })}>Cancel</ActionButton>
                           </div>
                         )}
-                        {c.state === "saving" && <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8578]">Saving…</p>}
-                        {c.state === "saved" && <p className="text-[14px] font-medium text-[#3E7F2B]">✓ {c.note || c.done}</p>}
-                        {c.state === "cancelled" && <p className="text-[14px] text-[#8A8578]">Cancelled: nothing was changed.</p>}
+                        {c.state === "saving" && <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[color:var(--text-quiet)]">Saving…</p>}
+                        {c.state === "saved" && <p className="text-[14px] font-medium text-grass-text">✓ {c.note || c.done}</p>}
+                        {c.state === "cancelled" && <p className="text-[14px] text-[color:var(--text-quiet)]">Cancelled: nothing was changed.</p>}
                         {c.state === "failed" && (
                           <div className="space-y-2">
-                            <p className="text-[14px] text-[#B3261E]">Not saved: {c.note}</p>
+                            <p className="text-[14px] text-destructive">Not saved: {c.note}</p>
                             <ActionButton onClick={() => confirm(ti, c)}>Try again</ActionButton>
                           </div>
                         )}
@@ -257,12 +258,12 @@ export function AskPanel() {
                       key={l.href}
                       href={l.href}
                       onClick={() => setOpen(false)}
-                      className="inline-flex min-h-11 items-center border border-ink bg-white px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] hover:bg-[#F4F2EA]"
+                      className="inline-flex min-h-11 items-center border border-ink bg-surface-1 px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] hover:bg-bone"
                     >
                       {l.label} →
                     </Link>
                   ))}
-                  {t.error && <p className="text-[14px] text-[#B3261E]">{t.error}</p>}
+                  {t.error && <p className="text-[14px] text-destructive">{t.error}</p>}
                 </div>
               )
             )}
@@ -276,7 +277,7 @@ export function AskPanel() {
               else send(input);
             }}
           >
-            <label htmlFor="fleet-ask-in" className="mb-1 block font-mono text-[10px] uppercase tracking-[0.14em] text-[#55524A]">
+            <label htmlFor="fleet-ask-in" className="mb-1 block font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--text-muted)]">
               Your message
             </label>
             <div className="flex items-end gap-2">

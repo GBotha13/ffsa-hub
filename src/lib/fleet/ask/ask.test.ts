@@ -95,6 +95,16 @@ describe("tools that change something propose, and never write", () => {
     expect(free.proposal!.request.body).not.toHaveProperty("force");
   });
 
+  it("book_workshop on a closed day: the card says workshops are closed, so the tap covers it (Jack's review of #793)", async () => {
+    const F = { ...fleet(), today: "2026-12-01", closed: { closures: [{ from: "2026-12-11", to: "2027-01-10", label: "Holiday break" }] } };
+    const r = await run("book_workshop", { vehicle: "Hyundai H1 #2", kind: "service", date: "2026-12-10", until: "2026-12-11" }, ctx(F));
+    expect(r.proposal!.confirm).toMatch(/Workshops are closed on Fri, 11 Dec \(Holiday break\)\./);
+    expect(r.proposal!.ok).toBe("Book it anyway");
+    expect(r.proposal!.request.body).toMatchObject({ force: true });
+    const open = await run("book_workshop", { vehicle: "Hyundai H1 #2", kind: "service", date: "2026-12-08" }, ctx(F));
+    expect(open.proposal!.request.body).not.toHaveProperty("force");
+  });
+
   it("record_workshop_outcome: completes the booked visit, keeping its files, work and job card", async () => {
     const r = await run("record_workshop_outcome", { vehicle: "CR-V", km: 315_482, cost: 1500, found: "Rear tyres worn" });
     expect(r.proposal!.request.method).toBe("PUT");
@@ -193,6 +203,15 @@ describe("tools that read", () => {
     expect(r.proposal).toBeUndefined();
     const wanted = await run("check_booking", { first_day: "2026-12-01", last_day: "2026-12-02", vehicle: "CR-V" });
     expect((wanted.output as { wanted: { free: boolean } }).wanted.free).toBe(false);
+  });
+
+  it("check_booking: a vehicle for sale only within the next 10 days", async () => {
+    const F = withVehicle({ ...fleet(), today: "2026-12-01" }, UUIDS["h1-2"], { status: "For sale" });
+    const near = (await run("check_booking", { first_day: "2026-12-02", last_day: "2026-12-04", vehicle: "Hyundai H1 #2" }, ctx(F))).output as { free: { name: string }[]; wanted: { forSale: string } };
+    expect(near.free.map((v) => v.name)).toContain("Hyundai H1 #2");
+    expect(near.wanted.forSale).toMatch(/only be booked up to Fri, 11 Dec/);
+    const far = (await run("check_booking", { first_day: "2026-12-14", last_day: "2026-12-15" }, ctx(F))).output as { free: { name: string }[] };
+    expect(far.free.map((v) => v.name)).not.toContain("Hyundai H1 #2");
   });
 
   it("start_inspection links to the form; checklist_help finds the help text", async () => {

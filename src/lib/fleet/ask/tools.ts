@@ -38,6 +38,7 @@ import {
   tripsOf,
   typeOf,
   visitClashes,
+  visitClosedDays,
   type FleetData,
   type FleetVehicle,
   type ISODate,
@@ -222,20 +223,25 @@ export const ASK_TOOLS: AskTool[] = [
       if (until < date) until = date;
       const kind = visitKind(i.kind);
       const provider = text(i.workshop, 80) || lastProvider(F, v);
-      const hits = visitClashes(F, v.id, { id: "new", status: "booked", kind, date, until });
+      const input = { id: "new", status: "booked" as const, kind, date, until };
+      const hits = visitClashes(F, v.id, input);
       const clash = hits.map((t) => `${tripName(t)} (${fmtRange(t.from, t.to)})`);
+      // Public holidays and the holiday break (#795): workshops are closed. The card says so,
+      // so the user's tap covers it as well as any clash (Jack's review of #793).
+      const closed = visitClosedDays(F, input);
+      const warn = clash.length || closed.length;
       return propose(
         ctx,
         "book_workshop",
-        `Book ${vLabel(v)} in for ${kindShort(kind).toLowerCase()}${provider ? " at " + provider : ""}, ${fmtRange(date, until)}?${clash.length ? ` It clashes with ${clash.join(", ")}.` : ""}`,
-        clash.length ? "Book it anyway" : "Book it",
+        `Book ${vLabel(v)} in for ${kindShort(kind).toLowerCase()}${provider ? " at " + provider : ""}, ${fmtRange(date, until)}?${clash.length ? ` It clashes with ${clash.join(", ")}.` : ""}${closed.length ? ` Workshops are closed on ${closed.join(", ")}.` : ""}`,
+        warn ? "Book it anyway" : "Book it",
         `Booked ${v.name} in for ${fmtRange(date, until)}.`,
         {
           method: "POST",
           path: "/api/vehicles/fleet/visits",
-          body: { vehicleId: v.id, status: "booked", kind, date, until, provider, description: text(i.description, 500), ...(clash.length ? { force: true } : {}) },
+          body: { vehicleId: v.id, status: "booked", kind, date, until, provider, description: text(i.description, 500), ...(warn ? { force: true } : {}) },
         },
-        { clashesWith: clash }
+        { clashesWith: clash, workshopsClosed: closed }
       );
     },
   },
@@ -570,12 +576,20 @@ export const ASK_TOOLS: AskTool[] = [
       if (from < F.today) throw new AskError("That's in the past.");
       const due = addDays(last, 1);
       const ty = String(i.type || "any");
-      const free = F.vehicles.filter((v) => inUse(v) && (ty === "any" || seatClass(v) === ty) && !busy(F, v.id, from, due));
+      // For sale: bookable, but only for days within the next 10 days (#795).
+      const saleLimit = addDays(F.today, 10);
+      const saleOk = (v: FleetVehicle) => v.status !== "For sale" || last <= saleLimit;
+      const free = F.vehicles.filter((v) => (inUse(v) || v.status === "For sale") && saleOk(v) && (ty === "any" || seatClass(v) === ty) && !busy(F, v.id, from, due));
       let wanted: Record<string, unknown> | null = null;
       if (i.vehicle) {
         const v = findVehicle(F, i.vehicle);
         const hits = tripsOf(F, v.id).filter((t) => t.from <= due && t.to >= from).map((t) => `${tripName(t)} (${fmtRange(t.from, t.to)})`);
-        wanted = { vehicle: v.name, free: free.some((x) => x.id === v.id), bookedFor: hits, ...(inUse(v) ? {} : { notInUse: v.status }) };
+        wanted = {
+          vehicle: v.name,
+          free: free.some((x) => x.id === v.id),
+          bookedFor: hits,
+          ...(v.status === "For sale" ? { forSale: `For sale: it can only be booked up to ${fmtDay(saleLimit)}.` } : inUse(v) ? {} : { notInUse: v.status }),
+        };
       }
       return {
         output: {
