@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_JOIN_FIELDS,
   clearedJoinDependents,
+  CARD_JOIN_FIELD_KEYS,
   joinFieldFacts,
   formatBaptism,
 } from "./connect-join-fields";
@@ -33,6 +34,30 @@ describe("join field display and dependents", () => {
       { key: "baptism", label: "Baptism", value: "Not baptised · Would like to be: Maybe" },
     ]);
     expect(formatBaptism(true, "yes")).toBe("Baptised");
+  });
+
+  it("limits the board card to area and knows-someone", () => {
+    const filled = {
+      area: "Grimbeek Park",
+      knowsSomeone: true,
+      knowsSomeoneNames: "Thabo, North house",
+      ageRange: "25_34" as const,
+      lifeStage: "other" as const,
+      lifeStageOther: "Gap year",
+      heardAbout: "other" as const,
+      heardAboutOther: "A poster",
+      baptized: false,
+      baptismInterest: "maybe" as const,
+    };
+    expect(joinFieldFacts(filled).map((fact) => fact.key)).toEqual([
+      "area",
+      "knows",
+      "age",
+      "life",
+      "heard",
+      "baptism",
+    ]);
+    expect(joinFieldFacts(filled, CARD_JOIN_FIELD_KEYS).map((fact) => fact.key)).toEqual(["area", "knows"]);
   });
 
   it("clears dependents when the parent answer no longer allows them", () => {

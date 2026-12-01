@@ -254,6 +254,27 @@
   outline-offset: 2px;
 }
 
+/* Quiet 44px control to unset the optional "know anyone" answer. */
+.page button.clearChoice,
+.page button.clearChoice:hover,
+.page button.clearChoice:focus,
+.page button.clearChoice:focus-visible {
+  width: auto;
+  min-height: 44px;
+  align-self: flex-start;
+  margin: 0;
+  padding: 0 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--link, #2f5d50) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .page select {
   box-sizing: border-box;
   width: 100%;

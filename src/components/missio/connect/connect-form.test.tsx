@@ -256,4 +256,84 @@ describe("connect card form", () => {
     expect(sent.current?.baptized).toBe(true);
     expect(sent.current?.baptismInterest).toBeNull();
   });
+
+  it("clears the optional know-anyone answer and the names with the Clear control", async () => {
+    const sent: { current: ConnectSubmitBody | null } = { current: null };
+    const host = mount(
+      <ConnectForm
+        client={{
+          submit: async (body) => {
+            sent.current = body;
+            return { ok: true };
+          },
+        }}
+      />
+    );
+    const form = host.querySelector("form") as HTMLFormElement;
+    await fillRequired(form);
+
+    act(() => {
+      choose(form, "knowsSomeone", "yes");
+    });
+    act(() => {
+      setValue(form.querySelector("input[name=knowsSomeoneNames]") as HTMLInputElement, "Thabo, North house");
+    });
+    expect(form.querySelector("input[name=knowsSomeoneNames]")).toBeTruthy();
+    const clear = form.querySelector("[data-testid=connect-knows-clear]") as HTMLButtonElement;
+    expect(clear).toBeTruthy();
+    expect(clear.textContent).toBe("Clear");
+
+    act(() => {
+      clear.click();
+    });
+    expect(form.querySelector("input[name=knowsSomeoneNames]")).toBeNull();
+    expect((form.querySelector('input[name=knowsSomeone][value="yes"]') as HTMLInputElement).checked).toBe(false);
+    expect((form.querySelector('input[name=knowsSomeone][value="no"]') as HTMLInputElement).checked).toBe(false);
+    expect(form.querySelector("[data-testid=connect-knows-clear]")).toBeNull();
+
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(sent.current?.knowsSomeone).toBeNull();
+    expect(sent.current?.knowsSomeoneNames).toBeNull();
+  });
+
+  it("clears the know-anyone answer when the selected choice is tapped again", async () => {
+    const sent: { current: ConnectSubmitBody | null } = { current: null };
+    const host = mount(
+      <ConnectForm
+        client={{
+          submit: async (body) => {
+            sent.current = body;
+            return { ok: true };
+          },
+        }}
+      />
+    );
+    const form = host.querySelector("form") as HTMLFormElement;
+    await fillRequired(form);
+
+    act(() => {
+      choose(form, "knowsSomeone", "yes");
+    });
+    act(() => {
+      setValue(form.querySelector("input[name=knowsSomeoneNames]") as HTMLInputElement, "Thabo, North house");
+    });
+    act(() => {
+      choose(form, "knowsSomeone", "yes");
+    });
+    expect(form.querySelector("input[name=knowsSomeoneNames]")).toBeNull();
+    expect((form.querySelector('input[name=knowsSomeone][value="yes"]') as HTMLInputElement).checked).toBe(false);
+    expect(form.querySelector("[data-testid=connect-knows-clear]")).toBeNull();
+
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(sent.current?.knowsSomeone).toBeNull();
+    expect(sent.current?.knowsSomeoneNames).toBeNull();
+  });
 });

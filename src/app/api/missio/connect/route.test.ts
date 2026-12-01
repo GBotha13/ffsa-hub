@@ -667,4 +667,56 @@ describe("POST /api/missio/connect", () => {
     });
   });
 
+  it("derives wants_prayer from prayer text and ignores a client wantsPrayer flag", async () => {
+    const noText = await POST(card({ ...valid, wantsPrayer: true, prayerRequest: undefined }));
+    expect(noText.status).toBe(201);
+    expect(state.tables.connect_responses[0]).toMatchObject({
+      wants_prayer: false,
+      prayer_request: null,
+    });
+
+    reset();
+    const blank = await POST(card({ ...valid, wantsPrayer: true, prayerRequest: "   " }));
+    expect(blank.status).toBe(201);
+    expect(state.tables.connect_responses[0]).toMatchObject({
+      wants_prayer: false,
+      prayer_request: null,
+    });
+
+    reset();
+    const flaggedFalse = await POST(card({ ...valid, wantsPrayer: false, prayerRequest: "Please pray" }));
+    expect(flaggedFalse.status).toBe(201);
+    expect(state.tables.connect_responses[0]).toMatchObject({
+      wants_prayer: true,
+      prayer_request: "Please pray",
+    });
+
+    reset();
+    const omitted = await POST(
+      card({
+        name: valid.name,
+        phone: valid.phone,
+        email: valid.email,
+        visitType: valid.visitType,
+        area: valid.area,
+        wantsHouseChurch: valid.wantsHouseChurch,
+        knowsSomeone: valid.knowsSomeone,
+        knowsSomeoneNames: valid.knowsSomeoneNames,
+        ageRange: valid.ageRange,
+        lifeStage: valid.lifeStage,
+        lifeStageOther: valid.lifeStageOther,
+        heardAbout: valid.heardAbout,
+        heardAboutOther: valid.heardAboutOther,
+        baptized: valid.baptized,
+        baptismInterest: valid.baptismInterest,
+        prayerRequest: "Please pray",
+      })
+    );
+    expect(omitted.status).toBe(201);
+    expect(state.tables.connect_responses[0]).toMatchObject({
+      wants_prayer: true,
+      prayer_request: "Please pray",
+    });
+  });
+
 });

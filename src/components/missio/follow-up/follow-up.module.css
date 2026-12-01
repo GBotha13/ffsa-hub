@@ -587,9 +587,14 @@
 /* Person card (.fuc) */
 .cardTop {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
+}
+
+/* Sit beside the name, not mid-card, when compact join facts are present. */
+.cardTop .avatar {
+  margin-top: 4px;
 }
 
 .cardText {

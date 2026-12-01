@@ -1,5 +1,5 @@
 /** v1: display-only. Pastors do not edit these fields, and follow-up writes never send them. */
-import { joinFieldFacts, type JoinFieldSource } from "@/lib/missio/connect-join-fields";
+import { CARD_JOIN_FIELD_KEYS, joinFieldFacts, type JoinFieldSource } from "@/lib/missio/connect-join-fields";
 import styles from "./follow-up.module.css";
 
 export function JoinFieldsList({
@@ -9,7 +9,7 @@ export function JoinFieldsList({
   person: JoinFieldSource;
   compact?: boolean;
 }) {
-  const facts = joinFieldFacts(person);
+  const facts = joinFieldFacts(person, compact ? CARD_JOIN_FIELD_KEYS : undefined);
   if (facts.length === 0) return null;
   return (
     <dl className={compact ? styles.facts : styles.sheetFacts} data-testid="follow-up-join-fields">

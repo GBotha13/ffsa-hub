@@ -21,7 +21,6 @@ export function TimelineSheet({
   onStage,
   onLeader,
   onAdd,
-  initialEntries,
 }: {
   person: FollowUpItem;
   canWrite: boolean;
@@ -32,11 +31,8 @@ export function TimelineSheet({
   onLeader: (leaderContactId: string | null) => Promise<boolean>;
   /** Add straight to a house, skipping the placement steps. */
   onAdd?: () => void;
-  /** When set, skip the fetch so a static preview can render the timeline. */
-  initialEntries?: TimelineEntry[];
 }) {
-  const previewed = initialEntries !== undefined;
-  const [entries, setEntries] = useState<TimelineEntry[] | null>(previewed ? initialEntries : null);
+  const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -45,7 +41,6 @@ export function TimelineSheet({
   const [leaderValue, setLeaderValue] = useState(person.assignedLeader?.contactId ?? "");
 
   useEffect(() => {
-    if (previewed) return;
     let active = true;
     client.timeline(person.key).then(
       (page) => {

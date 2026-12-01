@@ -84,7 +84,7 @@ export function ConnectForm({ client = connectClient, preview }: { client?: Conn
   function update(patch: Partial<ConnectDraft>) {
     setDraft((current) => {
       const next = { ...current, ...patch };
-      if (patch.knowsSomeone && patch.knowsSomeone !== "yes") next.knowsSomeoneNames = "";
+      if (patch.knowsSomeone !== undefined && patch.knowsSomeone !== "yes") next.knowsSomeoneNames = "";
       if (patch.lifeStage && patch.lifeStage !== "other") next.lifeStageOther = "";
       if (patch.heardAbout && patch.heardAbout !== "other") next.heardAboutOther = "";
       if (patch.baptized && patch.baptized !== "no") next.baptismInterest = "";
@@ -335,12 +335,25 @@ export function ConnectForm({ client = connectClient, preview }: { client?: Conn
                     name="knowsSomeone"
                     value={option.value}
                     checked={draft.knowsSomeone === option.value}
+                    onClick={() => {
+                      if (draft.knowsSomeone === option.value) update({ knowsSomeone: "" });
+                    }}
                     onChange={() => update({ knowsSomeone: option.value })}
                   />
                   <span>{option.label}</span>
                 </label>
               ))}
             </div>
+            {draft.knowsSomeone ? (
+              <button
+                type="button"
+                className={styles.clearChoice}
+                data-testid="connect-knows-clear"
+                onClick={() => update({ knowsSomeone: "" })}
+              >
+                Clear
+              </button>
+            ) : null}
           </div>
 
           {draft.knowsSomeone === "yes" ? (

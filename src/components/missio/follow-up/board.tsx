@@ -668,7 +668,7 @@ function EmptyStage({ stage }: { stage: FollowUpStage }) {
   );
 }
 
-function PersonCard({
+export function PersonCard({
   person,
   canWrite,
   onOpen,
@@ -912,11 +912,3 @@ function ChatIcon() {
   );
 }
 
-
-export function FollowUpCardPreview({ person, canWrite = true }: { person: FollowUpItem; canWrite?: boolean }) {
-  return (
-    <ul className={styles.list}>
-      <PersonCard person={person} canWrite={canWrite} onOpen={() => undefined} onAdd={() => undefined} onPlace={() => undefined} onNext={() => undefined} />
-    </ul>
-  );
-}

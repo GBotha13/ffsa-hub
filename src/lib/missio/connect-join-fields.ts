@@ -147,8 +147,14 @@ export const EMPTY_JOIN_FIELDS: JoinFieldSource = {
   baptismInterest: null,
 };
 
+/** Facts shown on the follow-up board card. The rest stay in the detail view. */
+export const CARD_JOIN_FIELD_KEYS = ["area", "knows"] as const satisfies readonly JoinFieldFact["key"][];
+
 /** Rows for the Follow-up card and detail. Empty or skipped answers are omitted. */
-export function joinFieldFacts(source: JoinFieldSource): JoinFieldFact[] {
+export function joinFieldFacts(
+  source: JoinFieldSource,
+  keys?: readonly JoinFieldFact["key"][]
+): JoinFieldFact[] {
   const facts: JoinFieldFact[] = [];
   const area = source.area?.trim() || null;
   if (area) facts.push({ key: "area", label: "Area", value: area });
@@ -171,7 +177,7 @@ export function joinFieldFacts(source: JoinFieldSource): JoinFieldFact[] {
   const baptism = formatBaptism(source.baptized, source.baptismInterest);
   if (baptism) facts.push({ key: "baptism", label: "Baptism", value: baptism });
 
-  return facts;
+  return keys ? facts.filter((fact) => keys.includes(fact.key)) : facts;
 }
 
 /**

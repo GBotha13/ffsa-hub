@@ -544,7 +544,7 @@ describe("follow-up board", () => {
     act(() => ([...host.querySelectorAll("button")].find((item) => item.textContent === "Next card") as HTMLButtonElement).click());
     expect(host.textContent).toContain("Ayesha Patel");
   });
-  it("shows join fields on the card and in the detail sheet, and hides them when they are empty", async () => {
+  it("shows area and knows-someone on the card, the full list in the detail, and hides them when they are empty", async () => {
     const filled: FollowUpItem = {
       ...lerato,
       area: "Grimbeek Park",
@@ -573,11 +573,15 @@ describe("follow-up board", () => {
     const filledFacts = filledCard.querySelector("[data-testid=follow-up-join-fields]");
     expect(filledFacts?.textContent).toContain("Grimbeek Park");
     expect(filledFacts?.textContent).toContain("Thabo, North house");
-    expect(filledFacts?.textContent).toContain("25–34");
-    expect(filledFacts?.textContent).toContain("University Student");
-    expect(filledFacts?.textContent).toContain("Friend or Family");
-    expect(filledFacts?.textContent).toContain("Not baptised");
-    expect(filledFacts?.textContent).toContain("Maybe");
+    expect(filledFacts?.textContent).not.toContain("25–34");
+    expect(filledFacts?.textContent).not.toContain("University Student");
+    expect(filledFacts?.textContent).not.toContain("Friend or Family");
+    expect(filledFacts?.textContent).not.toContain("Not baptised");
+    expect(filledFacts?.textContent).not.toContain("Maybe");
+    expect(filledFacts?.textContent).not.toContain("Age");
+    expect(filledFacts?.textContent).not.toContain("Life stage");
+    expect(filledFacts?.textContent).not.toContain("How they heard");
+    expect(filledFacts?.textContent).not.toContain("Baptism");
     expect(emptyCard.querySelector("[data-testid=follow-up-join-fields]")).toBeNull();
     expect(filledFacts?.querySelector("input, select, textarea, button")).toBeNull();
 
@@ -588,8 +592,15 @@ describe("follow-up board", () => {
     expect(detail?.textContent).toContain("Area");
     expect(detail?.textContent).toContain("Grimbeek Park");
     expect(detail?.textContent).toContain("Knows someone");
+    expect(detail?.textContent).toContain("Age");
+    expect(detail?.textContent).toContain("25–34");
+    expect(detail?.textContent).toContain("Life stage");
+    expect(detail?.textContent).toContain("University Student");
     expect(detail?.textContent).toContain("How they heard");
+    expect(detail?.textContent).toContain("Friend or Family");
     expect(detail?.textContent).toContain("Baptism");
+    expect(detail?.textContent).toContain("Not baptised");
+    expect(detail?.textContent).toContain("Maybe");
   });
 
 });

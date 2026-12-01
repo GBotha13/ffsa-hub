@@ -421,7 +421,8 @@ export async function submitConnectCard(args: { body: unknown; ip: string }): Pr
     email: parsed.data.email?.trim() || null,
     visit_type: parsed.data.visitType as ConnectVisitType,
     wants_house_church: parsed.data.wantsHouseChurch,
-    wants_prayer: parsed.data.wantsPrayer ?? Boolean(parsed.data.prayerRequest?.trim()),
+    // Derived from the typed request only. Ignore a client wantsPrayer flag.
+    wants_prayer: Boolean(parsed.data.prayerRequest?.trim()),
     prayer_request: parsed.data.prayerRequest?.trim() || null,
     notes: parsed.data.notes?.trim() || null,
     campus: DEFAULT_CAMPUS,
