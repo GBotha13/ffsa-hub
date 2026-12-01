@@ -155,6 +155,11 @@ export async function getFleetInspections(supabase: Client, opts?: { vehicleId?:
   return notHidden(query);
 }
 
+/** Photos and documents added to an inspection after it was saved: its docs and extra lists, nothing else. */
+export async function updateFleetInspectionFiles(supabase: Client, id: string, files: { docs: unknown[]; extra: string[] }) {
+  return supabase.from("fleet_inspections").update({ docs: files.docs, extra: files.extra }).eq("id", id).is("deleted_at", null).select("id").maybeSingle();
+}
+
 export async function getFleetInspection(supabase: Client, id: string) {
   const res = await supabase.from("fleet_inspections").select("*").eq("id", id).maybeSingle();
   return res.data?.deleted_at ? { ...res, data: null } : res;
