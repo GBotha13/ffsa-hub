@@ -111,7 +111,7 @@ describe("Missio access state", () => {
     expect(shell.style.getPropertyValue("--page").trim()).toBe("#F3F0E8");
     expect(shell.style.getPropertyValue("--panel").trim()).toBe("#FBF9F4");
     expect(host.textContent).toContain("People live here");
-    expect(host.textContent).toContain("Volunteers");
+    expect(host.querySelector("[data-testid=missio-nav-volunteers]")).toBeNull();
     expect(host.textContent).toContain("House churches");
     expect(host.textContent).toContain("Teams");
     const houseLink = host.querySelector("a[href='/missio/house-churches']") as HTMLAnchorElement;
@@ -148,12 +148,11 @@ describe("Missio access state", () => {
     expect(host.querySelector("[data-testid=missio-nav-sundays]")?.nextElementSibling).toBe(calendar);
     expect(host.querySelector("[data-testid=missio-tab-calendar]")).toBeNull();
     expect(host.querySelectorAll("[data-testid=missio-tab-bar] a")).toHaveLength(5);
-    // Feedback form (#702): pastors, menu only, after WhatsApp, not the history page.
-    const formLink = host.querySelector("[data-testid=missio-nav-feedback-form]") as HTMLAnchorElement;
-    expect(formLink.getAttribute("href")).toBe("/missio/feedback/form");
-    expect(formLink.textContent).toBe("Feedback form");
-    expect(whatsapp.nextElementSibling).toBe(formLink);
-    expect(host.querySelector("[data-testid=missio-tab-feedback-form]")).toBeNull();
+    // Feedback form now lives as a tab of House churches, not a sidebar item.
+    expect(host.querySelector("[data-testid=missio-nav-feedback-form]")).toBeNull();
+    expect(host.querySelector("a[href='/missio/feedback/form']")).toBeNull();
+    expect(host.querySelector("a[href='/missio/house-churches/form']")).toBeNull();
+    expect(whatsapp.nextElementSibling?.textContent).toContain("Later");
     expect((host.querySelector("[data-testid=missio-nav-sundays]") as HTMLAnchorElement).getAttribute("href")).toBe("/missio/sundays");
   });
 
@@ -311,10 +310,9 @@ describe("Missio access state", () => {
     expect(tabs.map((tab) => tab.getAttribute("href"))).not.toContain("/missio/care");
   });
 
-  it("hides Care from a Missio viewer outside the house roles, even if they can open Missio", async () => {
-    // Today canAccessMissio refuses this role. Widen it as a later change might:
-    // Care must still follow GET /api/missio/care (MISSIO_HOUSE_ROLES).
-    gate.widen = true;
+  it("lets a team_leader into Missio for Sundays, without Care or house nav", async () => {
+    // canAccessMissio still refuses team_leader. canAccessMissioSundays lets
+    // them in; Care must still follow GET /api/missio/care (MISSIO_HOUSE_ROLES).
     const member: MissioMe = {
       orgs: [{ id: "org-missio", slug: "missio", name: "Missio Church" }],
       rolesByOrg: { missio: ["team_leader"] },
@@ -332,12 +330,15 @@ describe("Missio access state", () => {
     expect(host.querySelector("[data-testid=missio-nav-care]")).toBeNull();
     expect(host.querySelector("[data-testid=missio-tab-care]")).toBeNull();
     expect(host.querySelector("a[href='/missio/care']")).toBeNull();
+    expect(host.querySelector("[data-testid=missio-nav-house-churches]")).toBeNull();
+    expect(host.querySelector("[data-testid=missio-nav-next-leaders]")).toBeNull();
+    expect(host.querySelector("[data-testid=missio-nav-sundays]")?.getAttribute("href")).toBe("/missio/sundays");
     const tabs = [...host.querySelectorAll("[data-testid=missio-tab-bar] a")];
-    expect(tabs.map((tab) => tab.getAttribute("href"))).toEqual(["/missio", "/missio/house-churches", "/missio/sundays"]);
+    expect(tabs.map((tab) => tab.getAttribute("href"))).toEqual(["/missio", "/missio/sundays"]);
   });
 
-  it("marks Volunteers in the menu and no tab, not Home, on the volunteers page", async () => {
-    nav.pathname = "/missio/volunteers";
+  it("has no Volunteers item and keeps Sundays lit on the Sundays → Volunteers tab", async () => {
+    nav.pathname = "/missio/sundays/volunteers";
     const { host, root } = render(
       <MissioFrame client={client(async () => pastor)} loadFfsaRoles={noRoles}>
         <p>Volunteers live here</p>
@@ -346,13 +347,13 @@ describe("Missio access state", () => {
     roots.push(root);
     hosts.push(host);
     await settle();
-    const on = [...host.querySelectorAll("[data-testid=missio-tab-bar] a[aria-current=page]")];
-    expect(on).toEqual([]);
-    expect(host.querySelector("[data-testid=missio-nav-volunteers]")?.getAttribute("aria-current")).toBe("page");
+    expect(host.querySelector("[data-testid=missio-nav-volunteers]")).toBeNull();
+    expect(host.querySelector("a[href='/missio/volunteers']")).toBeNull();
+    expect(host.querySelector("[data-testid=missio-nav-sundays]")?.getAttribute("aria-current")).toBe("page");
   });
 
-  it("marks Feedback form in the menu and no tab on the form editor, with the five pastor tabs unchanged", async () => {
-    nav.pathname = "/missio/feedback/form";
+  it("marks House churches current on the feedback form tab, with the five pastor tabs unchanged", async () => {
+    nav.pathname = "/missio/house-churches/form";
     const { host, root } = render(
       <MissioFrame client={client(async () => pastor)} loadFfsaRoles={noRoles}>
         <p>Questions live here</p>
@@ -363,10 +364,13 @@ describe("Missio access state", () => {
     await settle();
     const tabs = [...host.querySelectorAll("[data-testid=missio-tab-bar] a")];
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Home", "People", "Houses", "Sundays", "Follow-up"]);
-    expect(tabs.filter((tab) => tab.getAttribute("aria-current") === "page")).toEqual([]);
-    expect(host.querySelector("[data-testid=missio-nav-feedback-form]")?.getAttribute("aria-current")).toBe("page");
-    expect(host.querySelector("[data-testid=missio-nav-house-churches]")?.getAttribute("aria-current")).toBeNull();
-    expect(host.textContent).toContain("Missio Church / Feedback form");
+    expect(tabs.filter((tab) => tab.getAttribute("aria-current") === "page").map((tab) => tab.getAttribute("data-testid"))).toEqual([
+      "missio-tab-house-churches",
+    ]);
+    expect(host.querySelector("[data-testid=missio-nav-feedback-form]")).toBeNull();
+    expect(host.querySelector("[data-testid=missio-nav-house-churches]")?.getAttribute("aria-current")).toBe("page");
+    expect(host.textContent).toContain("Missio Church / House churches");
+    expect(host.textContent).not.toContain("Missio Church / Feedback form");
   });
 
   it("marks Sundays in the tab bar and the menu on the Sundays page", async () => {
@@ -443,11 +447,13 @@ describe("Missio access state", () => {
     expect(drawerLink?.textContent?.toLowerCase()).not.toContain("soon");
     const drawerSoon = [...dialog.querySelectorAll("span")].filter((el) => el.textContent === "Soon");
     expect(drawerSoon).toHaveLength(3);
-    // The phone menu carries Finance, WhatsApp, Calendar and Feedback form for pastors; the tab bar keeps its five.
+    // The phone menu carries Finance, WhatsApp and Calendar for pastors; the tab bar keeps its five.
+    // Feedback form is a House churches tab, not a menu item.
     expect(dialog.querySelector("a[href='/missio/finance']")?.textContent).toContain("Finance");
     expect(dialog.querySelector("a[href='/missio/whatsapp']")?.textContent).toContain("WhatsApp");
     expect(dialog.querySelector("a[href='/missio/calendar']")?.textContent).toContain("Calendar");
-    expect(dialog.querySelector("a[href='/missio/feedback/form']")?.textContent).toBe("Feedback form");
+    expect(dialog.querySelector("a[href='/missio/feedback/form']")).toBeNull();
+    expect(dialog.querySelector("a[href='/missio/house-churches/form']")).toBeNull();
     expect(drawerSoon[0]?.parentElement?.textContent).toContain("Teams");
     expect(openMenu.getAttribute("aria-expanded")).toBe("true");
     expect(document.body.getAttribute("data-scroll-locked")).toBe("1");
@@ -649,7 +655,7 @@ describe("org switcher for a real FFSA and Missio user", () => {
     expect(segments.querySelector("[aria-current=true]")?.textContent).toContain("Missio");
   });
 
-  it("keeps a Missio-only pastor on a static label", async () => {
+  it("gives a Missio-only pastor a switcher whose FFSA side is their profile", async () => {
     const host = mount(
       <MissioFrame client={client(async () => prodPastor)} loadFfsaRoles={async () => []}>
         <p>People live here</p>
@@ -658,21 +664,27 @@ describe("org switcher for a real FFSA and Missio user", () => {
     await settle();
 
     const aside = host.querySelector("aside") as HTMLElement;
-    const label = aside.querySelector("[data-org-header=static]") as HTMLElement;
-    expect(label.textContent).toContain("Missio");
-    expect(label.querySelector("button")).toBeNull();
-    expect(aside.querySelector("[data-org-switcher]")).toBeNull();
+    const trigger = aside.querySelector("[data-org-switcher] button") as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    expect(aside.querySelector("[data-org-header=static]")).toBeNull();
     expect(host.textContent).not.toContain("Back to FFSA Hub");
     expect(aside.textContent).toContain("Pastor");
+
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const menu = document.body.querySelector("[role=listbox]") as HTMLElement;
+    const ffsa = [...menu.querySelectorAll("a")].find((link) => link.textContent?.includes("FFSA Hub"));
+    expect(ffsa?.getAttribute("href")).toBe("/profile");
+    expect(menu.querySelector("a[href='/dashboard']")).toBeNull();
 
     const openMenu = host.querySelector("button[aria-label='Open menu']") as HTMLButtonElement;
     act(() => {
       openMenu.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     const dialog = document.body.querySelector("[role=dialog]") as HTMLElement;
-    expect(dialog.querySelector("[data-org-switcher]")).toBeNull();
-    expect(dialog.querySelector("[data-org-header=static]")?.textContent).toContain("Missio");
-    expect(dialog.textContent).not.toContain("Back to FFSA Hub");
+    const segments = dialog.querySelector("[data-org-switcher=segmented]") as HTMLElement;
+    expect(segments.querySelector("a[href='/profile']")?.textContent).toBe("FFSA");
   });
 
   it("links back to the hub when the org list is empty", async () => {
@@ -716,7 +728,7 @@ describe("org switcher for a real FFSA and Missio user", () => {
     expect(host.textContent).not.toContain("People live here");
   });
 
-  it("gives a student who is also a pastor no FFSA option", async () => {
+  it("sends a student who is also a pastor to their profile from the switcher", async () => {
     const host = mount(
       <MissioFrame client={client(async () => prodPastor)} loadFfsaRoles={async () => ["student"]}>
         <p>People live here</p>
@@ -725,9 +737,14 @@ describe("org switcher for a real FFSA and Missio user", () => {
     await settle();
 
     const aside = host.querySelector("aside") as HTMLElement;
-    expect(aside.querySelector("[data-org-switcher]")).toBeNull();
-    expect(aside.querySelector("[data-org-header=static]")?.textContent).toContain("Missio");
-    expect(host.textContent).not.toContain("FFSA Hub");
+    const trigger = aside.querySelector("[data-org-switcher] button") as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const menu = document.body.querySelector("[role=listbox]") as HTMLElement;
+    const ffsa = [...menu.querySelectorAll("a")].find((link) => link.textContent?.includes("FFSA Hub"));
+    expect(ffsa?.getAttribute("href")).toBe("/profile");
     expect(host.textContent).not.toContain("Back to FFSA Hub");
   });
 

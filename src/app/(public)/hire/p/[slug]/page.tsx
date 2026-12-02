@@ -4,6 +4,7 @@
 
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { DEFAULT_OG_IMAGE } from "@/lib/og/defaults";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -55,7 +56,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { data } = await getProductBySlug(supabase, slug);
   if (!data) return {};
   const make = [data.brand, data.model].filter(Boolean).join(" ");
-  return { title: `${make ? `${make} ${data.name.toLowerCase()}` : data.name} · Hire · Fire & Fragrance` };
+  const title = `${make ? `${make} ${data.name.toLowerCase()}` : data.name} · Hire · Fire & Fragrance`;
+  const description = "Hire from Fire & Fragrance South Africa. Pick your dates and see what's free.";
+  return {
+    title,
+    description,
+    openGraph: { title, description, images: [DEFAULT_OG_IMAGE] },
+    twitter: { card: "summary_large_image", title, description, images: [DEFAULT_OG_IMAGE] },
+  };
 }
 
 const WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];

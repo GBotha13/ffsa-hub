@@ -31,7 +31,7 @@ export type BotMessage =
   | { kind: "buttons"; body: string; buttons: Array<{ id: string; title: string }> }
   | { kind: "list"; body: string; button: string; rows: Array<{ id: string; title: string; description?: string }> };
 
-export type SessionFlow = "menu" | "serve" | "rest";
+export type SessionFlow = "menu" | "serve" | "rest" | "onramp";
 export type SessionCloseReason = "done" | "cancelled" | "handed_off" | "expired" | "opted_out" | "paused";
 
 export type ServeTeam = { id: string | null; name: string };
@@ -44,6 +44,49 @@ export type SessionData = {
   experience?: Experience;
   /** The serving interest written at the thank-you, so a note lands on it. */
   interestId?: string;
+  /** Serve-join on-ramp: "I’m new" or "I want to serve". */
+  onrampKind?: "new" | "serve";
+  onrampName?: string;
+  /** First name collected or already known, for the Volunteers write. */
+  serveName?: string;
+  lastName?: string;
+  email?: string;
+  emailSkipped?: boolean;
+  lastNameSkipped?: boolean;
+  inHouseChurch?: boolean;
+  houseId?: string;
+  campus?: "potch" | "jhb";
+  timeIds?: string[];
+  dataConsent?: boolean;
+  whatsappOptIn?: boolean;
+  photoConsent?: boolean;
+  /** missio_serve_submissions id written for this session. */
+  signupId?: string;
+  /** Join talk-through answers so far (join-flow.ts). Only when the join flag is on. */
+  join?: JoinData;
+};
+
+/** Join talk-through answers so far. Null means "asked and skipped". */
+export type JoinData = {
+  origin?: "menu" | "keyword";
+  /** Server clock when this talk-through started (set by the engine). Guards a double write. */
+  startedAt?: string;
+  name?: string;
+  email?: string | null;
+  visitType?: "first_time" | "been_a_while" | "regular";
+  area?: string;
+  wantsHouseChurch?: boolean;
+  knowsSomeone?: boolean | null;
+  knowsSomeoneNames?: string | null;
+  ageRange?: "under_18" | "18_24" | "25_34" | "35_44" | "45_54" | "55_64" | "65_plus";
+  lifeStage?: "high_school" | "university" | "working" | "retired" | "other";
+  lifeStageOther?: string | null;
+  heardAbout?: "friend_family" | "social" | "google" | "walked_past" | "other";
+  heardAboutOther?: string | null;
+  baptized?: boolean;
+  baptismInterest?: "yes" | "maybe" | "no" | null;
+  wantsPrayer?: boolean;
+  prayerRequest?: string | null;
 };
 
 export type SessionRow = {
@@ -79,7 +122,7 @@ export type ServingInterestRow = ServingInterestInput & {
   createdAt: string;
 };
 
-export type Team = { id: string; name: string };
+export type Team = { id: string; name: string; description?: string };
 
 /** The bot's own writes (service role). Implemented by supabase-store.ts and testing/memory-store.ts. */
 export interface BotStore {
@@ -103,6 +146,10 @@ export interface BotStore {
     failures: number;
     wamid: string | null;
   }): Promise<void>;
+  /**
+   * Close the open session. A join session (step join_*) also has its
+   * answers wiped (data = {}); flow, step and the reason stay for status.
+   */
   closeSession(threadId: string, reason: SessionCloseReason): Promise<void>;
   setBotMode(threadId: string, input: { mode: BotMode; reason: BotHandoffReason | null; by: string | null; at: string }): Promise<void>;
   /** Null when this (wamid, seq) reply was already queued: don't send it again. */
@@ -112,8 +159,26 @@ export interface BotStore {
   setServingInterestNote(id: string, note: string): Promise<void>;
   /** missio_teams for the org, alphabetical. Throws on a read error (the caller falls back). */
   liveTeams(orgId: string): Promise<Team[]>;
+  /** Visible Form settings teams for the org. Throws on a read error (the caller uses defaults). */
+  serveFormTeams(orgId: string): Promise<Team[]>;
   /** The linked person's first (or preferred) name, for "Thank you, Kea". */
   contactFirstName(contactId: string): Promise<string | null>;
+  /**
+   * Join talk-through, on consent only: one connect card row
+   * (source whatsapp). Migration 332's attach trigger opens (or attaches
+   * to) the missio_followups row at stage new. Never a placement, a house
+   * membership or a preferred house. The insert is built field by field
+   * by toJoinInsert (source whatsapp, consent version and opt-in are set
+   * there, never taken from the caller); an invalid row throws
+   * JoinRowInvalidError and nothing is written. Throws on a write error.
+   */
+  insertJoinResponse(input: import("./join-flow").JoinResponseInput): Promise<{ id: string }>;
+  /**
+   * A WhatsApp join card for this number with data_consent_at at or after
+   * `since` (this talk-through's start, server clock). Guards a retry after the insert landed but
+   * the session save failed, so a second card is never written.
+   */
+  joinResponseSince(orgId: string, e164: string, since: string): Promise<boolean>;
 }
 
 export type { BotHandoffReason, BotMode };

@@ -37,6 +37,13 @@ import { TrackTab } from "./track-tab";
 import type { PipelinePerson, TrackSummary } from "@/lib/schools/track-pipeline";
 import { RosterTab, AddStudentButton, type RosterFee, type RosterFilter, type RosterTrack } from "./roster-tab";
 import { OverviewTab, type OverviewRow } from "./overview-tab";
+import { WrapUpScreen, type WrapUpStudent } from "./wrap-up-screen";
+import {
+  formatEndedOn,
+  needsWrapUp,
+  schoolEndDate,
+  wrapUpNeedsYouCopy,
+} from "@/lib/schools/wrap-up";
 import {
   arrivalsFor,
   coursesOnTrack,
@@ -48,6 +55,9 @@ import {
 import { todayInSouthAfrica } from "@/lib/finance/student-balance";
 import { GradesMatrix } from "./grades-matrix";
 import { ApplicantReview, type PipelineStage, type ReviewCheck, type ShownInterviewReview } from "./applicant-review";
+import { ResendAcceptanceAction } from "./resend-acceptance-action";
+import { SendBackSheet } from "@/components/schools/send-back-sheet";
+import { useSendBack } from "@/components/schools/use-send-back";
 import {
   INTERVIEW_OUTCOME_LABEL,
   type InterviewOutcome,
@@ -63,6 +73,7 @@ import {
   type InterviewDraft,
 } from "@/lib/schools/interview-review-form";
 import {
+  PIPELINE_STAGE_CHIP_LABEL,
   PIPELINE_STAGE_LABEL,
   PIPELINE_STAGE_ORDER,
   PIPELINE_TABS,
@@ -108,7 +119,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Trash2, Download, Edit2, ClipboardList, Copy, Check, Link as LinkIcon, Archive, BookTemplate, Upload, Loader2, FileText, Send, MailCheck, BarChart3, Calendar, RefreshCw, Search, Users, AlertTriangle, ShieldCheck } from "lucide-react";
+import { Plus, Trash2, Download, Edit2, ClipboardList, Copy, Check, Link as LinkIcon, Archive, BookTemplate, Upload, Loader2, FileText, Send, BarChart3, Calendar, RefreshCw, Search, Users, AlertTriangle, ShieldCheck } from "lucide-react";
 import { ProgramActions } from "../program-actions";
 
 // ────────────────────────────────────────────────────────────
@@ -199,6 +210,9 @@ type Program = {
   acceptance_email_body: string | null;
   /** Override for when accepted applicants get their HUB setup link (migration 230). */
   setup_invite_date?: string | null;
+  /** Set when wrap-up is confirmed (migration 430). */
+  wrapped_up_at?: string | null;
+  wrapped_up_by?: string | null;
   courses: Course[];
 };
 
@@ -481,6 +495,8 @@ export function ProgramDetail({
   canEditClassroom = false,
   canManageTemplates = false,
   canGradeAssignments = false,
+  canWrapUp = false,
+  initialWrapUp = false,
 }: {
   program: Program;
   initialTab?: string;
@@ -535,6 +551,10 @@ export function ProgramDetail({
    *  schools.* grant) get Classroom → Assignments to grade, without the
    *  content editor. Everyone else sees no Classroom tab. */
   canGradeAssignments?: boolean;
+  /** Schools manager / program leader — same gate as dismiss. */
+  canWrapUp?: boolean;
+  /** Open the wrap-up screen (from ?wrapup=1). */
+  initialWrapUp?: boolean;
 }) {
   const router = useRouter();
   const [editingProgram, setEditingProgram] = useState(false);
@@ -630,6 +650,7 @@ export function ProgramDetail({
     return wanted;
   });
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
+  const [wrappingUp, setWrappingUp] = useState(!!initialWrapUp);
   const rosterStaffOptions = staffOptions
     .map((s) => ({ id: s.id, name: displayName(s) }))
     .sort((a, b) =>
@@ -679,6 +700,47 @@ export function ProgramDetail({
     .filter(Boolean)
     .join(" · ");
 
+
+  const wrapEndDate = schoolEndDate(billingCourses);
+  const arrivedForWrap = enrollments.filter((e) => e.status === "arrived" && !e.removed_at);
+  const schoolNeedsWrap = needsWrapUp({
+    endDate: wrapEndDate,
+    wrappedUpAt: program.wrapped_up_at ?? null,
+    arrivedCount: arrivedForWrap.length,
+    today,
+  });
+  const wrapUpStudents: WrapUpStudent[] = arrivedForWrap.map((e) => ({
+    enrollmentId: e.id,
+    name: e.users.preferred_name?.trim() || displayName(e.users),
+  }));
+  const wrapNote = (() => {
+    if (!program.wrapped_up_at) return null;
+    const counts = { graduated: 0, left: 0, didnt: 0 };
+    for (const e of enrollments.filter((row) => !row.removed_at)) {
+      if (e.status === "graduated") counts.graduated += 1;
+      else if (e.status === "decided_to_leave") counts.left += 1;
+      else if (e.status === "did_not_graduate") counts.didnt += 1;
+    }
+    const when = formatEndedOn(program.wrapped_up_at.slice(0, 10));
+    const parts = [`${counts.graduated} graduated`];
+    if (counts.left) parts.push(`${counts.left} left early`);
+    if (counts.didnt) parts.push(`${counts.didnt} didn’t graduate`);
+    return `Wrapped up ${when} · ${parts.join(", ")}.`;
+  })();
+
+  if (wrappingUp && canWrapUp && schoolNeedsWrap && wrapEndDate) {
+    return (
+      <WrapUpScreen
+        programId={program.id}
+        programName={program.name}
+        programCode={program.code}
+        endDate={wrapEndDate}
+        students={wrapUpStudents}
+        onCancel={() => setWrappingUp(false)}
+      />
+    );
+  }
+
   return (
     <div className="ffsa-screen">
       <Masthead
@@ -704,6 +766,12 @@ export function ProgramDetail({
           {factsLine}
         </span>
       </div>
+
+      {wrapNote && (
+        <div className="border-b border-rule bg-bone px-5 py-3 text-[13px] text-[color:var(--text-secondary)] md:px-8">
+          {wrapNote}
+        </div>
+      )}
 
       {/* A state, not a task — so it stays bone. The yellow band is reserved
           for something actually waiting on you. */}
@@ -794,6 +862,15 @@ export function ProgramDetail({
               setRosterFilter(f);
               setTab("students");
             }}
+            wrapUp={
+              schoolNeedsWrap && wrapEndDate
+                ? {
+                    text: wrapUpNeedsYouCopy({ endDate: wrapEndDate, arrivedCount: arrivedForWrap.length }),
+                    canWrapUp,
+                    onWrapUp: () => setWrappingUp(true),
+                  }
+                : undefined
+            }
           />
         </TabsContent>
 
@@ -886,6 +963,7 @@ export function ProgramDetail({
           <ApplicantsTab
             programId={program.id}
             programCode={program.code}
+            programName={program.name}
             responses={responses}
             removedResponses={removedResponses}
             referenceSlots={referenceSlots}
@@ -1778,6 +1856,7 @@ function formatInterviewWhen(iso: string): string {
 function ApplicantsTab({
   programId,
   programCode,
+  programName,
   responses,
   removedResponses,
   referenceSlots,
@@ -1788,6 +1867,7 @@ function ApplicantsTab({
 }: {
   programId: string;
   programCode: string;
+  programName: string;
   responses: AppResponse[];
   removedResponses: AppResponse[];
   referenceSlots: ReferenceSlot[];
@@ -1798,6 +1878,7 @@ function ApplicantsTab({
 }) {
   const router = useRouter();
   const [reviewingResponse, setReviewingResponse] = useState<AppResponse | null>(null);
+  const sendBack = useSendBack(reviewingResponse?.id ?? null);
 
   // Reference display in review dialog
   const [reviewReferences, setReviewReferences] = useState<ReferenceRequest[]>([]);
@@ -1903,7 +1984,6 @@ function ApplicantsTab({
 
   // Resend invite state
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
-  const [resendingAcceptanceId, setResendingAcceptanceId] = useState<string | null>(null);
   const [copyingLinkId, setCopyingLinkId] = useState<string | null>(null);
 
   // Emailing the link cannot help an applicant whose address has bounced —
@@ -1932,28 +2012,6 @@ function ApplicantsTab({
       alert("Could not create a setup link");
     } finally {
       setCopyingLinkId(null);
-    }
-  }
-
-  /** Re-send the acceptance email itself (no setup link). */
-  async function handleResendAcceptance(responseId: string) {
-    setResendingAcceptanceId(responseId);
-    try {
-      const res = await fetch("/api/admin/resend-acceptance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ response_id: responseId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data.error || "Failed to resend the acceptance email");
-        return;
-      }
-      alert(`Acceptance email resent to ${data.email}.`);
-    } catch {
-      alert("Failed to resend the acceptance email");
-    } finally {
-      setResendingAcceptanceId(null);
     }
   }
 
@@ -2134,6 +2192,8 @@ function ApplicantsTab({
     submitted: "secondary",
     references_received: "secondary",
     interview_scheduled: "secondary",
+    changes_requested: "secondary",
+    resubmitted: "secondary",
     interview_complete: "secondary",
     accepted: "default",
     rejected: "destructive",
@@ -2290,6 +2350,7 @@ function ApplicantsTab({
       if (!window.confirm(`${what} Close without saving?`)) return;
     }
     setReviewingResponse(null);
+    sendBack.setOpen(false);
   }
 
   async function handleSaveNote() {
@@ -2706,7 +2767,7 @@ function ApplicantsTab({
 
   const pipelineStages: PipelineStage[] = PIPELINE_STAGE_ORDER.map((key) => ({
     key,
-    label: PIPELINE_STAGE_LABEL[key].toUpperCase(),
+    label: PIPELINE_STAGE_CHIP_LABEL[key].toUpperCase(),
     count: responses.filter((r) => stageOf(r) === key).length,
   }));
 
@@ -3180,21 +3241,12 @@ function ApplicantsTab({
                           </Button>
                         )}
                         {resp.status === "accepted" && resp.user_id && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground"
-                            title="Resend acceptance email"
-                            aria-label="Resend acceptance email"
-                            disabled={resendingAcceptanceId === resp.id}
-                            onClick={() => handleResendAcceptance(resp.id)}
-                          >
-                            {resendingAcceptanceId === resp.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <MailCheck className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
+                          <ResendAcceptanceAction
+                            variant="icon"
+                            responseId={resp.id}
+                            name={respName(resp)}
+                            email={respEmail(resp)}
+                          />
                         )}
                         {resp.status === "accepted" && resp.user_id && (
                           <Button
@@ -3244,6 +3296,28 @@ function ApplicantsTab({
           A screen, not a dialog: the pipeline, her answers at a size you can
           read, references and readiness beside them, and a decision bar that
           never scrolls away. */}
+      {reviewingResponse && sendBack.open && (
+        <SendBackSheet
+          applicantName={respName(reviewingResponse)}
+          applicantEmail={respEmail(reviewingResponse)}
+          programName={programName}
+          sections={sendBack.sections}
+          initialNote={sendBack.latestOpen?.note ?? ""}
+          initialSectionIds={sendBack.latestOpen?.section_ids ?? []}
+          busy={sendBack.busy}
+          error={sendBack.error}
+          onClose={() => sendBack.setOpen(false)}
+          onSend={async (input) => {
+            const ok = await sendBack.send(input);
+            if (!ok) return;
+            setReviewingResponse((prev) =>
+              prev ? { ...prev, status: "changes_requested" } : prev
+            );
+            router.refresh();
+          }}
+        />
+      )}
+
       {reviewingResponse && (
         <ApplicantReview
           name={respName(reviewingResponse)}
@@ -3311,6 +3385,22 @@ function ApplicantsTab({
           }}
           onDecision={(status) => handleReviewSave(status)}
           onClose={closeReview}
+          resendAcceptance={
+            reviewingResponse.status === "accepted" ? (
+              <ResendAcceptanceAction
+                responseId={reviewingResponse.id}
+                name={respName(reviewingResponse)}
+                email={respEmail(reviewingResponse)}
+              />
+            ) : undefined
+          }
+          banner={sendBack.banner}
+          flaggedQuestionIds={sendBack.flaggedQuestionIds}
+          updatedQuestionIds={sendBack.updatedQuestionIds}
+          requestHistory={sendBack.requestHistory}
+          onSendBack={() => sendBack.setOpen(true)}
+          sendBackLabel={sendBack.sendBackLabel}
+          sendBackBusy={sendBack.busy}
           extras={
             <div className="space-y-6">
           {/* Email, phone and the submitted date are NOT repeated here — the

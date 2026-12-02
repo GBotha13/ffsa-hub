@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { Logo } from "@/components/ffsa/logo";
 import { FFSA_TAGLINE } from "@/lib/brand/ffsa";
-import { loginDestination } from "@/lib/login-destination";
 import { loginErrorFromParam } from "./login-error";
+import { readMissioRoleNames, resolvePostLoginPath, resolvePostLoginTarget, shellLandingPath } from "@/lib/auth/post-login";
 
 // The tagline sets as a stacked poster headline on the black panel. Derived from
 // the brand constant rather than retyped, so a wording change follows automatically.
@@ -90,11 +90,25 @@ export default function LoginPage() {
 
     setFailCount(0);
 
-    // Every signed-in person, staff or portal, lands on /home unless they
-    // were trying to open a safe internal page. The shell's Home is /home
-    // for both variants; there is no separate portal home.
-    const requested = new URLSearchParams(window.location.search).get("redirect");
-    router.push(loginDestination(requested) ?? "/home");
+    const userId = (await supabase.auth.getUser()).data.user?.id ?? "";
+    // The Departments shell lands everyone on /home; someone who can open
+    // Missio (and holds no FFSA staff role) lands on /missio. A failed Missio
+    // read (null) falls back to /home.
+    const [{ data: userRoles }, missioRoles] = await Promise.all([
+      supabase.from("user_roles").select("roles(name)").eq("user_id", userId),
+      readMissioRoleNames(supabase, userId),
+    ]);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const roles = (userRoles ?? []).flatMap((ur: any) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      Array.isArray(ur.roles) ? ur.roles.map((r: any) => r.name) : ur.roles ? [ur.roles.name] : []
+    );
+
+    // A deep link the middleware remembered (/login?redirect=/x?tab=y) wins when
+    // it is a safe same-site path; otherwise the role-based landing above.
+    const fallback = shellLandingPath(resolvePostLoginPath({ roleNames: roles, missioRoles }));
+    router.push(resolvePostLoginTarget(new URLSearchParams(window.location.search).get("redirect"), fallback));
     router.refresh();
   }
 

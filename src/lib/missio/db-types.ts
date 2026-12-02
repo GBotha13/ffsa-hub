@@ -220,8 +220,10 @@ export type MissioMemberStatusRow = {
  * Connect card and follow-up funnel.
  *
  * Shapes follow migration 332 (PR 614, head 252a067d4a0a0fd923c2ef4cb106ca5d307dda19),
- * stacked on 331 at c587e497. That migration is not applied here. Do not add
- * these tables to src/types/database.ts by hand.
+ * stacked on 331 at c587e497, plus the 471 join-form columns and source
+ * value whatsapp. 471 is not applied here. Do not add these tables to
+ * src/types/database.ts by hand (Missio 331–332 types live in this file;
+ * supabase gen types is not used for them).
  *
  * RLS is has_org_role('missio', ARRAY['pastor']) plus the missio org id.
  * is_admin(), has_role(), and has_any_role() are not consulted. An FFSA admin
@@ -264,7 +266,32 @@ export type MissioMemberStatusRow = {
 
 export type ConnectVisitType = "first_time" | "been_a_while" | "regular";
 
-export type ConnectSource = "qr" | "manual" | "pco";
+export type ConnectSource = "qr" | "manual" | "pco" | "whatsapp";
+
+export type ConnectAgeRange =
+  | "under_18"
+  | "18_24"
+  | "25_34"
+  | "35_44"
+  | "45_54"
+  | "55_64"
+  | "65_plus";
+
+export type ConnectLifeStage =
+  | "high_school"
+  | "university"
+  | "working"
+  | "retired"
+  | "other";
+
+export type ConnectHeardAbout =
+  | "friend_family"
+  | "social"
+  | "google"
+  | "walked_past"
+  | "other";
+
+export type ConnectBaptismInterest = "yes" | "maybe" | "no";
 
 export type FollowupStage = "new" | "contacted" | "visited_house" | "joined";
 
@@ -298,6 +325,27 @@ export type ConnectResponseRow = {
   source: ConnectSource;
   /** HMAC of an IP or device id. Never a raw IP. */
   rate_key_hash: string | null;
+  /** Free-text area or city. Required on new public submits (app). */
+  area: string | null;
+  /** Null if skipped. */
+  knows_someone: boolean | null;
+  /** Only when knows_someone is true. */
+  knows_someone_names: string | null;
+  age_range: ConnectAgeRange | null;
+  life_stage: ConnectLifeStage | null;
+  /** Only when life_stage is other. */
+  life_stage_other: string | null;
+  heard_about: ConnectHeardAbout | null;
+  /** Only when heard_about is other. */
+  heard_about_other: string | null;
+  /** Column spelling is American; UI copy uses baptised. */
+  baptized: boolean | null;
+  /** Only when baptized is false. */
+  baptism_interest: ConnectBaptismInterest | null;
+  data_consent_at: string | null;
+  /** First version: missio-connect-2026-12. */
+  consent_version: string | null;
+  whatsapp_opt_in: boolean | null;
   created_at: string;
   updated_at: string;
 };
@@ -346,4 +394,133 @@ export type MissioNotInHouseRow = {
   wants_house_church: boolean | null;
   followup_stage: FollowupStage | null;
   submitted_at: string | null;
+};
+
+/**
+ * Missio Sunday team-lead feedback (472, not applied).
+ * public.missio_sunday_feedback and
+ * public.missio_sunday_feedback_invites.
+ * Pastors and org admins SELECT; the service role writes after
+ * the token hash is checked. No phone, email or person-name
+ * columns. team_name on the invite is the PCO team display name.
+ * 472 is not applied here. Do not add these tables to a live
+ * `supabase gen types` run against prod.
+ */
+
+export type MissioSundayFeedbackChannel = "whatsapp";
+
+export type MissioSundayFeedbackInviteStatus =
+  | "pending"
+  | "sent"
+  | "reminded"
+  | "submitted"
+  | "expired"
+  | "cancelled";
+
+/**
+ * Team-specific answers. CHECK jsonb_typeof = 'object', default {}.
+ * Also CHECK octet_length(team_answers::text) <= 16384.
+ * The tech-team mockup uses av_quality (1–5) and equipment; other
+ * teams may use other keys.
+ */
+export type MissioSundayFeedbackTeamAnswers = Record<string, unknown>;
+
+export type MissioSundayFeedbackInviteRow = {
+  id: string;
+  org_id: string;
+  service_date: string;
+  pco_plan_id: string;
+  pco_team_id: string;
+  pco_person_id: string;
+  /** Serve-form slug, or null for a PCO-only / unmapped team. */
+  hub_team_id: string | null;
+  /**
+   * PCO team display name, so the debrief can show it without
+   * reading missio_pco_team_map. CHECK char_length(btrim(team_name))
+   * BETWEEN 1 AND 120.
+   */
+  team_name: string;
+  position: string | null;
+  /** DEFAULT 'whatsapp'. CHECK (channel IN ('whatsapp')). */
+  channel: MissioSundayFeedbackChannel;
+  status: MissioSundayFeedbackInviteStatus;
+  /** SHA-256 hex. Unique when set. Never the raw token. */
+  token_hash: string | null;
+  expires_at: string | null;
+  sent_at: string | null;
+  reminded_at: string | null;
+  submitted_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Insert of missio_sunday_feedback_invites. team_name is required. */
+export type MissioSundayFeedbackInviteInsert = {
+  id?: string;
+  org_id: string;
+  service_date: string;
+  pco_plan_id: string;
+  pco_team_id: string;
+  pco_person_id: string;
+  hub_team_id?: string | null;
+  team_name: string;
+  position?: string | null;
+  channel?: MissioSundayFeedbackChannel;
+  status?: MissioSundayFeedbackInviteStatus;
+  token_hash?: string | null;
+  expires_at?: string | null;
+  sent_at?: string | null;
+  reminded_at?: string | null;
+  submitted_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+/** Update of missio_sunday_feedback_invites. team_name is optional. */
+export type MissioSundayFeedbackInviteUpdate = {
+  id?: string;
+  org_id?: string;
+  service_date?: string;
+  pco_plan_id?: string;
+  pco_team_id?: string;
+  pco_person_id?: string;
+  hub_team_id?: string | null;
+  team_name?: string;
+  position?: string | null;
+  channel?: MissioSundayFeedbackChannel;
+  status?: MissioSundayFeedbackInviteStatus;
+  token_hash?: string | null;
+  expires_at?: string | null;
+  sent_at?: string | null;
+  reminded_at?: string | null;
+  submitted_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type MissioSundayFeedbackRow = {
+  id: string;
+  org_id: string;
+  invite_id: string;
+  service_date: string;
+  pco_plan_id: string;
+  pco_team_id: string;
+  pco_person_id: string;
+  hub_team_id: string | null;
+  position: string | null;
+  /** Overall 1 (Tough) to 5 (Great). */
+  rating: number;
+  went_well: string;
+  improve: string;
+  issues: string | null;
+  /**
+   * Optional “anyone to celebrate or follow up”. The mockup has
+   * person_name + person_note; the app may format both into this
+   * one text column. Not a contact record.
+   */
+  celebrate_followup: string | null;
+  team_answers: MissioSundayFeedbackTeamAnswers;
+  submitted_at: string;
+  created_at: string;
+  updated_at: string;
 };

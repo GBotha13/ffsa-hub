@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMorning } from "@/lib/operations/slack";
 
@@ -9,10 +10,7 @@ export const maxDuration = 60;
 // morning message to its channel, then personal reminders (due tomorrow /
 // today / yesterday). Quiet areas send nothing.
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!cronAuthorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     return NextResponse.json({ ok: true, ...(await sendMorning(createAdminClient())) });
   } catch (err) {

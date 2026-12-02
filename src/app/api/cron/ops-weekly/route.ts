@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWeekly } from "@/lib/operations/slack";
 
@@ -8,10 +9,7 @@ export const maxDuration = 60;
 // close of work the day before the Wednesday 10:00 operations meeting.
 // Posts the week (Wednesday to now) to the ops channel.
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!cronAuthorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     return NextResponse.json({ ok: true, ...(await sendWeekly(createAdminClient())) });
   } catch (err) {

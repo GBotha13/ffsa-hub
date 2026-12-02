@@ -107,7 +107,7 @@ const loadSidebarAccess = cache(async (
     // account (is_active = false) counts for nothing. NULL stays active.
     // Global nav keeps unscoped assignments. A program-scoped schools grant
     // still lights Training; other modules stay unscoped.
-    const [userRow, roleRows] = await Promise.all([
+    const [userRow, roleRows, legal] = await Promise.all([
       known?.active === true
         ? Promise.resolve({ is_active: true })
         : readOrThrow<{ is_active: boolean | null } | null>(() =>
@@ -126,9 +126,18 @@ const loadSidebarAccess = cache(async (
           .select("role_id, scope_type, scope_id, roles(name)")
           .eq("user_id", userId)
       ),
+      // Best-effort, in the same round trip: before migration 446 the
+      // function doesn't exist, and a failure must not flag the menu.
+      Promise.resolve()
+        .then(() => supabase.rpc("legal_any_access"))
+        .catch(() => null) as Promise<{ data: unknown; error: unknown } | null>,
     ]);
 
     if (!userRow || userRow.is_active === false) return result;
+
+    // Legal → Documents goes by its own named list, for every role (see
+    // ACCESS_LIST_MODULES).
+    if (legal && !legal.error && legal.data === true) result.permittedModules.add("legal-documents");
 
     const unscopedRoles = (roleRows ?? []).filter((row) =>
       grantCounts(row.scope_type, row.scope_id, undefined)
