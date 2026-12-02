@@ -23,12 +23,24 @@ describe("resolveTeamKind", () => {
     expect(resolveTeamKind({ hubTeamId: null, pcoTeamName: null })).toBeNull();
   });
 
-  it("has official tech keys from the mockup and questions for every kind", () => {
+  it("gives every team, including Tech, Jack's two optional questions, using the display name", () => {
     expect(SUNDAY_FEEDBACK_TEAM_KINDS).toHaveLength(9);
-    expect(ALLOWED_TEAM_ANSWER_KEYS["tech-team"]).toEqual(["av_quality", "equipment"]);
     expect(teamCopy("tech-team").heading).toBe("For the tech team");
+    expect(teamCopy("tech-team").displayName).toBe("Audio/Visual");
+    const details = "Anything you want the pastors to know? Wins, issues, people to follow up with. Totally up to you.";
     for (const kind of SUNDAY_FEEDBACK_TEAM_KINDS) {
-      expect(teamCopy(kind).fields.length).toBeGreaterThan(0);
+      const copy = teamCopy(kind);
+      expect(ALLOWED_TEAM_ANSWER_KEYS[kind]).toEqual(["overall", "details"]);
+      expect(copy.fields).toHaveLength(2);
+      expect(copy.fields[0]).toMatchObject({
+        kind: "scale",
+        key: "overall",
+        optional: true,
+        label: `How did ${copy.displayName} go this Sunday overall?`,
+      });
+      expect(copy.fields[1]).toMatchObject({ kind: "text", key: "details", optional: true, label: details });
+      expect(copy.fields[0]!.label).not.toMatch(/PCO team /);
+      expect(copy.displayName).not.toMatch(/PCO team /);
     }
   });
 });

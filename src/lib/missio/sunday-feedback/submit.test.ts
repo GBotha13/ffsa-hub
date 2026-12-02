@@ -181,7 +181,7 @@ describe("submitSundayFeedback: writes", () => {
       issues: "Desk\u0000",
       personName: "Le\u0000rato",
       personNote: "Played\u0000 well",
-      teamAnswers: { equipment: "Mic\u0000 3", av_quality: "5" },
+      teamAnswers: { details: "Mic\u0000 3", overall: "5" },
     });
     expect(result).toEqual({ ok: true, status: "submitted" });
     const row = store.feedback[0];
@@ -191,7 +191,7 @@ describe("submitSundayFeedback: writes", () => {
       improve: "Start on time.",
       issues: "Desk",
       celebrate_followup: "Lerato — Played well",
-      team_answers: { av_quality: 5, equipment: "Mic 3" },
+      team_answers: { overall: 5, details: "Mic 3" },
     });
   });
 
@@ -221,6 +221,21 @@ describe("submitSundayFeedback: writes", () => {
     expect(store.invites[0]).toMatchObject({ status: "sent", submitted_at: null });
     // The link still works afterwards.
     expect(await run(store)).toEqual({ ok: true, status: "submitted" });
+  });
+
+  it("round-trips overall + details for a non-Tech team, and accepts an empty team_answers", async () => {
+    const worship = seeded({ hub_team_id: null, team_name: "Worship Team", pco_team_id: "7" });
+    const answered = await run(worship, {
+      ...good(),
+      teamAnswers: { overall: "5", details: "  The room sang.  " },
+    });
+    expect(answered).toEqual({ ok: true, status: "submitted" });
+    expect(worship.feedback[0].team_answers).toEqual({ overall: 5, details: "The room sang." });
+
+    const empty = seeded({ id: "invite-2", hub_team_id: null, team_name: "Ushers", pco_team_id: "3" });
+    // unique token so it doesn't collide with TOKEN already hashed on invite-1 style
+    expect(await run(empty, { ...good(), teamAnswers: {} })).toEqual({ ok: true, status: "submitted" });
+    expect(empty.feedback[0].team_answers).toEqual({});
   });
 
   it("any other write failure → 503 unavailable, claim undone, no DB text leaked", async () => {
