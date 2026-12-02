@@ -200,10 +200,20 @@ export function isContactUrl(token: string): boolean {
 }
 
 const URLISH =
-  /(?:mailto|tel|sms):[^\s<>]*|\b(?:https?:\/\/|\/\/)[^\s<>]+|\bwww\.[^\s<>]+|\b(?:wa\.me|api\.whatsapp\.com|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.apple\.com|(?:(?:www|m|mobile)\.)?(?:facebook|instagram|linkedin|twitter)\.com|fb\.com|fb\.me|instagr\.am|lnkd\.in|x\.com|people\.planningcenteronline\.com|api\.planningcenteronline\.com|(?:[a-z.]+\.)?planningcenteronline\.com\/(?:people|profiles|me))[^\s<>]*/gi;
+  /(?:mailto|tel|sms):[^\s<>]*|(?:\bhttps?:\/\/|(?<![\w:/])\/\/)[^\s<>]+|\bwww\.[^\s<>]+|\b(?:wa\.me|api\.whatsapp\.com|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.apple\.com|(?:(?:www|m|mobile)\.)?(?:facebook|instagram|linkedin|twitter)\.com|fb\.com|fb\.me|instagr\.am|lnkd\.in|x\.com|people\.planningcenteronline\.com|api\.planningcenteronline\.com|(?:[a-z.]+\.)?planningcenteronline\.com\/(?:people|profiles|me))[^\s<>]*/gi;
+
+/** Hard cap on notes, titles and other free text before scrubbing. PCO fields are far shorter. */
+export const SCRUB_FREE_TEXT_MAX_CHARS = 10_000;
+
+/** A markdown link or image: [text](target "title"). The target is group 1.
+ *  Link text and title are length-bounded so a long run of unmatched '[' is linear. */
+const MARKDOWN_LINK = /!?\[[^\]\n]{0,200}\]\(\s*<?([^)\s>]{1,2000})>?(?:\s+"[^"\n]{0,200}")?\s*\)/g;
 
 export function stripContactUrls(value: string): string {
   return value
+    // A markdown link to a contact URL goes whole (text and target), so no "[Jack](" is left behind.
+    // Links to anything else (a lyric video) are left as they are.
+    .replace(MARKDOWN_LINK, (match, target: string) => (isContactUrl(target) ? " " : match))
     .replace(URLISH, (match) => (isContactUrl(match) || /^(mailto|tel|sms):/i.test(match) ? " " : match))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/[^\S\n]{2,}/g, " ")
@@ -219,6 +229,9 @@ export function tidyAfterStrip(value: string): string {
   let text = value;
   for (let i = 0; i < 3; i += 1) {
     text = text.replace(/[\(\[{]\s*[\)\]}]/g, " ");
+    // Safety net: a markdown link whose target was removed ("[Jack](") and a bare "//" left by a protocol-relative URL.
+    text = text.replace(/!?\[[^\]\n]{0,200}\]\(\s*(?=\s|$|[.,;:!?])/g, " ");
+    text = text.replace(/(^|\s)\/{2,}(?=\s|$|[.,;:!?])/g, "$1");
     text = text.replace(/\(\s*$/g, "").replace(/^\s*\)/g, "");
     text = text.replace(/\(\s*(?=[.,;:!?])/g, "");
     text = text.replace(
@@ -362,7 +375,9 @@ export function scrubPersonNamesInText(value: string): string {
 /** Notes and descriptions: plain text only, no HTML, no emails or phones, names shortened. */
 export function scrubFreeText(value: string | null | undefined): string | null {
   if (value == null) return null;
-  const plain = tidyAfterStrip(stripPhonesAndEmails(stripContactUrls(stripHtml(String(value)))));
+  const raw = String(value);
+  const clipped = raw.length > SCRUB_FREE_TEXT_MAX_CHARS ? raw.slice(0, SCRUB_FREE_TEXT_MAX_CHARS) : raw;
+  const plain = tidyAfterStrip(stripPhonesAndEmails(stripContactUrls(stripHtml(clipped))));
   const scrubbed = tidyAfterStrip(scrubPersonNamesInText(plain)).trim();
   return scrubbed || null;
 }
