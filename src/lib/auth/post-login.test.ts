@@ -8,6 +8,7 @@ import {
   resolvePostLoginTarget,
   safePostLoginRedirect,
 } from "./post-login";
+import { SAFE_REDIRECT_MAX_LENGTH } from "@/lib/safe-redirect";
 
 describe("resolvePostLoginPath", () => {
   const cases: Array<[string, string[], string[] | null, string]> = [
@@ -161,5 +162,59 @@ describe("safePostLoginRedirect", () => {
     expect(safePostLoginRedirect("//evil.com")).toBeNull();
     expect(safePostLoginRedirect("/login")).toBeNull();
     expect(safePostLoginRedirect("/auth/callback")).toBeNull();
+  });
+
+  it("rejects /api/* and /_next/* and falls back through resolvePostLoginTarget", () => {
+    for (const value of ["/api", "/api/", "/api/events/e1/attendees/export", "/api/events/e1/attendees/export?format=csv", "/_next", "/_next/static/chunk.js"]) {
+      expect(safePostLoginRedirect(value)).toBeNull();
+      expect(resolvePostLoginTarget(value, "/missio")).toBe("/missio");
+      expect(resolvePostLoginTarget(value, "/dashboard")).toBe("/dashboard");
+    }
+    expect(safePostLoginRedirect("/apprentice")).toBe("/apprentice");
+    expect(safePostLoginRedirect("/next")).toBe("/next");
+    expect(safePostLoginRedirect("/nextsteps")).toBe("/nextsteps");
+  });
+
+  it("rejects encoded and mixed-case /api and /_next targets, including double encoding", () => {
+    const rejected = [
+      "/%61pi",
+      "/%61pi/events",
+      "/api%2Fevents",
+      "/api%2fevents",
+      "/%5Fnext",
+      "/%5Fnext/static",
+      "/_next%2Fstatic",
+      "/API",
+      "/API/events",
+      "/_Next/static",
+      "/Api/x",
+      "/%2561pi",
+      "/%2561pi/events",
+      "/%255Fnext",
+      "/%255Fnext/static",
+    ];
+    for (const value of rejected) {
+      expect(safePostLoginRedirect(value), value).toBeNull();
+      expect(resolvePostLoginTarget(value, "/missio"), value).toBe("/missio");
+      expect(resolvePostLoginTarget(value, "/dashboard"), value).toBe("/dashboard");
+    }
+    expect(safePostLoginRedirect("/apprentice")).toBe("/apprentice");
+    expect(safePostLoginRedirect("/next")).toBe("/next");
+    expect(safePostLoginRedirect("/nextsteps")).toBe("/nextsteps");
+  });
+
+  it("falls back when the path cannot be decoded", () => {
+    expect(safePostLoginRedirect("/finance%ZZ")).toBeNull();
+    expect(resolvePostLoginTarget("/finance%", "/dashboard")).toBe("/dashboard");
+  });
+
+  it(`rejects a ?redirect= longer than ${2048} characters and keeps one at the cap`, () => {
+    const atCap = `/${"a".repeat(SAFE_REDIRECT_MAX_LENGTH - 1)}`;
+    const over = `/${"a".repeat(SAFE_REDIRECT_MAX_LENGTH)}`;
+    expect(atCap).toHaveLength(SAFE_REDIRECT_MAX_LENGTH);
+    expect(over).toHaveLength(SAFE_REDIRECT_MAX_LENGTH + 1);
+    expect(safePostLoginRedirect(atCap)).toBe(atCap);
+    expect(safePostLoginRedirect(over)).toBeNull();
+    expect(resolvePostLoginTarget(over, "/dashboard")).toBe("/dashboard");
   });
 });
