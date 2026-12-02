@@ -135,6 +135,24 @@ const adminImportAllowlist = [
   "src/services/order-refunds.ts",
   "src/services/schools.ts",
   "src/services/vehicle-decisions.ts",
+  // Importers that arrived from main (service-role reads they already had on main).
+  "src/app/\\(admin\\)/finance/school-fees/\\[programId\\]/approve-email/page.tsx",
+  "src/app/\\(admin\\)/legal-documents/page.tsx",
+  "src/app/\\(public\\)/apply/\\[programId\\]/opengraph-image.tsx",
+  "src/components/profile-completion-gate.tsx",
+  "src/lib/missio/access-roles/admin-roles.ts",
+  "src/lib/missio/serve-join/pco-services.ts",
+  "src/lib/missio/serve-join/service.ts",
+  "src/lib/missio/sunday-feedback/load.ts",
+  "src/lib/missio/sunday-feedback/open-link/submit.ts",
+  "src/lib/missio/sunday-feedback/server/live.ts",
+  "src/lib/missio/sunday-feedback/server/remind-live.ts",
+  "src/lib/missio/sunday-feedback/submit.ts",
+  "src/lib/schools/change-request-server.ts",
+  "src/lib/vehicles/closures-load.ts",
+  "src/lib/vehicles/contact.ts",
+  "src/services/event-feedback.ts",
+  "src/services/forms.ts",
 ];
 
 const eslintConfig = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_MODULES, HIDDEN_FROM_NAV, SYSTEM_MODULES } from "@/config/modules";
+import { ACCESS_LIST_MODULES, ADMIN_MODULES, HIDDEN_FROM_NAV, SYSTEM_MODULES } from "@/config/modules";
 import { buildShellNav, flattenShellNav, PORTAL_SHELL_LINKS, shellVariantForRoles } from "./shell-nav";
 
 describe("shellVariantForRoles", () => {
@@ -35,7 +35,9 @@ describe("shellVariantForRoles", () => {
 
 describe("buildShellNav", () => {
   it("keeps every live module for a super admin, and drops placeholders", () => {
-    const nav = buildShellNav(["super_admin"]);
+    // Legal papers shows only to people on the legal access list, whatever
+    // their role (ACCESS_LIST_MODULES), so the viewer here is on it.
+    const nav = buildShellNav(["super_admin"], new Set(ACCESS_LIST_MODULES));
     const hrefs = new Set(flattenShellNav(nav).map((item) => item.href));
 
     for (const mod of [...ADMIN_MODULES, ...SYSTEM_MODULES]) {

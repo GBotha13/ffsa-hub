@@ -1844,6 +1844,7 @@ export type Database = {
           is_public: boolean
           location: string | null
           logo_url: string | null
+          hero_image_url: string | null
           max_capacity: number | null
           public_slug: string | null
           registration_required: boolean
@@ -1876,6 +1877,7 @@ export type Database = {
           is_public?: boolean
           location?: string | null
           logo_url?: string | null
+          hero_image_url?: string | null
           max_capacity?: number | null
           public_slug?: string | null
           registration_required?: boolean
@@ -1908,6 +1910,7 @@ export type Database = {
           is_public?: boolean
           location?: string | null
           logo_url?: string | null
+          hero_image_url?: string | null
           max_capacity?: number | null
           public_slug?: string | null
           registration_required?: boolean
@@ -4156,6 +4159,8 @@ export type Database = {
           name: string
           status: string
           updated_at: string
+          wrapped_up_at: string | null
+          wrapped_up_by: string | null
         }
         Insert: {
           acceptance_email_body?: string | null
@@ -4171,6 +4176,8 @@ export type Database = {
           name: string
           status?: string
           updated_at?: string
+          wrapped_up_at?: string | null
+          wrapped_up_by?: string | null
         }
         Update: {
           acceptance_email_body?: string | null
@@ -4186,6 +4193,8 @@ export type Database = {
           name?: string
           status?: string
           updated_at?: string
+          wrapped_up_at?: string | null
+          wrapped_up_by?: string | null
         }
         Relationships: [
           {

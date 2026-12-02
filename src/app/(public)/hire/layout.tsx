@@ -3,6 +3,7 @@
 
 import { Bebas_Neue } from "next/font/google";
 import type { Metadata } from "next";
+import { DEFAULT_OG_IMAGE } from "@/lib/og/defaults";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { HIRE_CSS } from "@/lib/equipment/hire-theme";
@@ -14,10 +15,15 @@ const hireDisplay = Bebas_Neue({
   subsets: ["latin"],
   variable: "--font-bebas",
 });
+const title = "Hire · Fire & Fragrance";
+const description =
+  "Sound, screens and stage gear to hire from Fire & Fragrance South Africa. Pick your dates and see what's free.";
 
 export const metadata: Metadata = {
-  title: "Hire · Fire & Fragrance",
-  description: "Sound, screens and stage gear to hire from Fire & Fragrance South Africa. Pick your dates and see what's free.",
+  title,
+  description,
+  openGraph: { title, description, images: [DEFAULT_OG_IMAGE] },
+  twitter: { card: "summary_large_image", title, description, images: [DEFAULT_OG_IMAGE] },
 };
 
 export default async function HireLayout({ children }: { children: React.ReactNode }) {

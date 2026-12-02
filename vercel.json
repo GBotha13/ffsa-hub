@@ -25,6 +25,10 @@
       "schedule": "0 7 * * *"
     },
     {
+      "path": "/api/cron/school-wrap-up-reminder",
+      "schedule": "15 7 * * *"
+    },
+    {
       "path": "/api/cron/promote-policies",
       "schedule": "0 2 * * *"
     },
@@ -87,6 +91,22 @@
     {
       "path": "/api/cron/training-briefing",
       "schedule": "30 5 * * 1"
+    },
+    {
+      "path": "/api/cron/legal-reminders",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/missio-sunday-feedback-send",
+      "schedule": "0 6 * * 1"
+    },
+    {
+      "path": "/api/cron/missio-sunday-feedback-remind",
+      "schedule": "0 16 * * 1"
+    },
+    {
+      "path": "/api/cron/missio-sunday-feedback-summary",
+      "schedule": "0 6 * * 2"
     }
   ]
 }

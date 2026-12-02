@@ -2,9 +2,8 @@
 export const MISSIO_CRUMB_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/missio/house-churches", label: "House churches" },
   { prefix: "/missio/follow-up", label: "Follow-up" },
-  { prefix: "/missio/volunteers", label: "Volunteers" },
-  // The pastor grid preview is the Volunteers page with fixture data (board M6c).
-  { prefix: "/serve/missio/preview/pastor", label: "Volunteers" },
+  // The pastor grid preview is the Volunteers page with fixture data (board M6c); Volunteers is a Sundays tab.
+  { prefix: "/serve/missio/preview/pastor", label: "Sundays" },
   { prefix: "/missio/people", label: "People" },
   { prefix: "/missio/next-leaders", label: "Next leaders" },
   { prefix: "/missio/care", label: "Care" },
@@ -12,7 +11,6 @@ export const MISSIO_CRUMB_LABELS: ReadonlyArray<{ prefix: string; label: string 
   { prefix: "/missio/calendar", label: "Calendar" },
   { prefix: "/missio/finance", label: "Finance" },
   { prefix: "/missio/whatsapp", label: "WhatsApp" },
-  { prefix: "/missio/feedback/form", label: "Feedback form" },
 ];
 
 /** The section after "Missio /" for a pathname. Home is the fallback. */

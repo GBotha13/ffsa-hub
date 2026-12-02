@@ -23,8 +23,10 @@ export function Reader({ productId }: { productId: string }) {
     try {
       const res = await fetch(`/api/store/library/${productId}/audio`, { headers: { "x-store-device": getDeviceId() } });
       const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.unavailable) console.warn("[store-reader] background music unavailable", res.status, body.error ?? (body.unavailable ? "unavailable" : ""));
       setMusicUrl(res.ok && typeof body.url === "string" ? body.url : null);
-    } catch {
+    } catch (err) {
+      console.warn("[store-reader] background music request failed", err instanceof Error ? err.message : err);
       setMusicUrl(null);
     }
   }, [productId]);
@@ -60,7 +62,7 @@ export function Reader({ productId }: { productId: string }) {
     };
   }, [load]);
 
-  if (state.kind === "loading") return <div className="aspect-[3/4] w-full animate-pulse bg-bone-2 md:aspect-[16/10]" />;
+  if (state.kind === "loading") return <div className="aspect-[3/4] w-full animate-pulse bg-bone-2 md:aspect-auto md:h-full md:min-h-[24rem]" />;
   if (state.kind === "device-limit") {
     return (
       <div className="space-y-4 px-4 py-10 md:px-8">
@@ -74,13 +76,15 @@ export function Reader({ productId }: { productId: string }) {
   if (state.kind === "error") return <div className="px-4 py-10 md:px-8"><Notice tone="bad">{state.message}</Notice></div>;
 
   return (
-    <>
+    <div className="md:flex md:h-full md:min-h-0 md:flex-col">
       {offline && (
         <div className="flex items-center gap-2 border-b border-rule bg-bone px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] md:px-8">
           <WifiOff className="h-3.5 w-3.5" /> Offline · pages you&apos;ve opened before still work
         </div>
       )}
       <Flipbook
+        fill
+        className="md:min-h-0 md:flex-1"
         pages={state.pages}
         onNeedRefresh={() => !offline && load()}
         musicUrl={musicUrl}
@@ -107,6 +111,6 @@ export function Reader({ productId }: { productId: string }) {
           ) : undefined
         }
       />
-    </>
+    </div>
   );
 }

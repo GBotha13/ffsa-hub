@@ -1,15 +1,67 @@
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
-import { loginDestination, loginReturnPath } from "@/lib/login-destination";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { loginReturnPath } from "@/lib/login-destination";
 import {
   createBearerClient,
   getBearerToken,
   hasBearerHeader,
 } from "@/lib/supabase/bearer";
+import {
+  ACTIVITY_COOKIE,
+  activityCookieValue,
+  activityDay,
+  isCountableRequest,
+  recordUserActivity,
+  shouldRecordMobile,
+  type ActivityClient,
+} from "@/lib/user-activity";
+import { missioSundayFeedbackEnabled } from "@/lib/missio/sunday-feedback/flags";
+import { isOpenLinkEnabled } from "@/lib/missio/sunday-feedback/open-link/flags";
+import { readMissioRoleNames, resolvePostLoginPath, safePostLoginRedirect } from "@/lib/auth/post-login";
 
-export async function middleware(request: NextRequest) {
+/** Set by middleware only, on the public Sunday feedback form page. Never trusted from the client. */
+const MISSIO_PUBLIC_PATH_HEADER = "x-missio-public-path";
+const SUNDAY_FEEDBACK_FORM_PATH = /^\/missio\/sunday-feedback\/[A-Za-z0-9_-]+\/?$/;
+/** The open (shareable) link has its own flag; a token form for a token called "open" can't exist (tokens are 43 characters). */
+const SUNDAY_FEEDBACK_OPEN_PATH = /^\/missio\/sunday-feedback\/open\/?$/;
+
+type RoleNameRow = { roles: { name: string } | { name: string }[] | null };
+
+/**
+ * Signed-in visit to /login: does the shared post-login rule send this person
+ * to Missio? Two indexed reads, own rows only. Any read error or throw answers
+ * "no", so /login falls back to /dashboard and never blocks.
+ */
+async function landsInMissio(
+  supabase: ReturnType<typeof createServerClient>,
+  userId: string
+): Promise<boolean> {
+  try {
+    const [roles, missioRoles] = await Promise.all([
+      supabase.from("user_roles").select("roles!inner(name)").eq("user_id", userId),
+      readMissioRoleNames(supabase, userId),
+    ]);
+    // A failed user_roles read must not send a staff person to /missio. A
+    // failed Missio read comes back as null and the helper will not say /missio.
+    if (roles.error) return false;
+    const roleNames = ((roles.data ?? []) as unknown as RoleNameRow[]).flatMap((row) =>
+      Array.isArray(row.roles) ? row.roles.map((r) => r.name) : row.roles ? [row.roles.name] : []
+    );
+    return resolvePostLoginPath({ roleNames, missioRoles }) === "/missio";
+  } catch {
+    return false;
+  }
+}
+
+export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const { pathname } = request.nextUrl;
   const isApi = pathname === "/api" || pathname.startsWith("/api/");
+
+  // The Missio layout drops its access frame when this header says
+  // "sunday-feedback". Only middleware may set it (below, on the public form
+  // page while the feature is on): a client-sent copy is dropped here, before
+  // anything forwards the request headers.
+  request.headers.delete(MISSIO_PUBLIC_PATH_HEADER);
 
   // Sign-out clears its own cookies on the redirect to /login. Do not
   // refresh the session here: getSession() would write the cookies back
@@ -78,6 +130,8 @@ export async function middleware(request: NextRequest) {
     "/api/cron", // Vercel Cron endpoints — authenticated by CRON_SECRET bearer token in the route handler, not session cookies
     "/api/slack", // inbound Slack events (Q&A bot) — authenticated by Slack signing-secret HMAC in the route handler, not session cookies
     "/api/webhooks/missio/whatsapp", // Meta's WhatsApp webhook for the Missio number — verify token (GET) and X-Hub-Signature-256 HMAC (POST) in the route handler. Only this path: every other /api/missio route keeps its session check
+    "/missio/sunday-feedback", // public Sunday team-lead feedback form (/missio/sunday-feedback/[token] only — not /missio or other /missio paths)
+    "/api/missio/sunday-feedback", // public Sunday feedback submit, authorised by the hashed token
   ];
   // Match on whole path SEGMENTS, not raw prefixes. A bare startsWith()
   // let "/e" (public ticket storefront) swallow "/events" and "/f"
@@ -125,17 +179,28 @@ export async function middleware(request: NextRequest) {
     /^\/api\/store\/(library|devices|redeem|checkout)(\/|$)/.test(pathname);
   const isAuthAware =
     pathname === "/login" || pathname.startsWith("/auth/") || isStoreBuyerArea;
+  // Only the form page itself (/missio/sunday-feedback/<token>), and only
+  // while the feature is on.
+  const isSundayFeedbackForm = SUNDAY_FEEDBACK_OPEN_PATH.test(pathname)
+    ? isOpenLinkEnabled()
+    : SUNDAY_FEEDBACK_FORM_PATH.test(pathname) && missioSundayFeedbackEnabled();
+
   if (
     !isAuthAware &&
     (isPublicRoute || isPublicCheckoutRoute || isPublicPromoValidateRoute)
   ) {
+    if (isSundayFeedbackForm) {
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.set(MISSIO_PUBLIC_PATH_HEADER, "sunday-feedback");
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
     return supabaseResponse;
   }
 
   // Protected /api/* with `Authorization: Bearer …`: the phone app. The token
   // decides, even if cookies are present too; no cookie work happens.
   if (isApi && hasBearerHeader(request)) {
-    return bearerGate(request);
+    return bearerGate(request, event);
   }
 
   const supabase = createServerClient(
@@ -248,13 +313,18 @@ export async function middleware(request: NextRequest) {
     // Redirect to login. Skip for public routes — notably /login itself and
     // /auth/* — which are auth-aware (they bypass the fast-path above) but must
     // never redirect-loop back to /login when there's no session.
+    // Remember the whole destination, query included (/x?tab=y), and put
+    // nothing else on /login: the copied query must not ride along as login
+    // params. URLSearchParams encodes the value once, so ?a=b%20c survives.
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    // `/` is not a return path. Remembering it only sends a signed-in
-    // person back through this page. Unsafe values are dropped the same way.
-    const target = loginReturnPath(`${pathname}${request.nextUrl.search}`);
-    if (target) url.searchParams.set("redirect", target);
-    else url.searchParams.delete("redirect");
+    // Only a safe internal return path is remembered: `/` is not one (it only
+    // sends a signed-in person back through this page), and an unsafe path is
+    // dropped. The query rides along whole and encoded once (it may hold a
+    // nested URL); after sign-in safePostLoginRedirect checks the whole value
+    // again. url.search is cleared first so nothing else rides on /login.
+    url.search = "";
+    if (loginReturnPath(pathname)) url.searchParams.set("redirect", pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 
@@ -266,19 +336,48 @@ export async function middleware(request: NextRequest) {
       return supabaseResponse;
     }
     // A Store buyer has no Hub home: send them to their library instead.
+    // A safe same-site ?redirect= (via safePostLoginRedirect) wins; otherwise
+    // the Missio-first default, else /home (the Departments front door).
+    // A Store buyer only follows a Store path. Never leave a leftover
+    // ?redirect= on the destination.
+    const intended = safePostLoginRedirect(request.nextUrl.searchParams.get("redirect"));
+    const intendedPath = intended ? (intended.split(/[?#]/, 1)[0] ?? "") : "";
+    const follow =
+      intended &&
+      (!isStoreBuyerOnly || intendedPath === "/store" || intendedPath.startsWith("/store/"))
+        ? intended
+        : null;
+    if (follow) return redirectToPath(request, follow);
     if (isStoreBuyerOnly) return redirectToPath(request, "/store/library");
-    // A safe internal return path is honoured. `/`, empty, unsafe, and
-    // /login (including redirect=/login?redirect=…) are not one, so they
-    // land on /home rather than looping.
-    const destination =
-      loginDestination(request.nextUrl.searchParams.get("redirect")) ?? "/home";
-    return redirectToPath(request, destination);
+    if (await landsInMissio(supabase, user.id)) return redirectToPath(request, "/missio");
+    return redirectToPath(request, "/home");
   }
 
   // `/` is not a page. Send a signed-in person to /home once. /home itself
   // is an ordinary protected route, so the next request is not redirected.
   if (user && !isDeactivated && pathname === "/") {
     return redirectToPath(request, isStoreBuyerOnly ? "/store/library" : "/home");
+  }
+
+  // Daily activity (DAU / WAU): once per browser per day, after the response
+  // is on its way. Never awaited, never throws. See src/lib/user-activity.ts.
+  if (user && !isDeactivated && !isPublicRoute && isCountableRequest(request)) {
+    const day = activityDay();
+    const seen = activityCookieValue(user.id, day);
+    if (request.cookies.get(ACTIVITY_COOKIE)?.value !== seen) {
+      const pending = recordUserActivity(
+        supabase as unknown as ActivityClient,
+        "web"
+      );
+      if (event) event.waitUntil(pending);
+      supabaseResponse.cookies.set(ACTIVITY_COOKIE, seen, {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 36,
+      });
+    }
   }
 
   return supabaseResponse;
@@ -301,7 +400,7 @@ function redirectToPath(request: NextRequest, destination: string) {
 // be deactivated. is_active is read with a client carrying that same bearer,
 // so RLS ("users can read own user record") applies; never the service role.
 // The token's own `sub` is only used to start that read early, as above.
-async function bearerGate(request: NextRequest) {
+async function bearerGate(request: NextRequest, event?: NextFetchEvent) {
   const token = getBearerToken(request);
   if (!token) {
     return apiUnauthenticated("The access token is missing or malformed.");
@@ -334,6 +433,15 @@ async function bearerGate(request: NextRequest) {
   const userRow =
     user.id === claimedUserId ? claimedRow : await readIsActive(user.id);
   if (userRow?.is_active === false) return apiDeactivated();
+
+  // Daily activity for the phone app: no cookies here, so throttle in memory.
+  if (isCountableRequest(request) && shouldRecordMobile(user.id, activityDay())) {
+    const pending = recordUserActivity(
+      supabase as unknown as ActivityClient,
+      "mobile"
+    );
+    if (event) event.waitUntil(pending);
+  }
 
   // The Authorization header is forwarded untouched, so the route's
   // createClient() runs as this user.

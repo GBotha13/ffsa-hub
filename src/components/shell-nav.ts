@@ -183,7 +183,7 @@ export function buildShellNav(
   if (finance) me.push(fromModule(finance, "Finance"));
   me.push({
     id: "security",
-    label: "Security",
+    label: "Password & email",
     href: "/account/security",
     icon: KeyRound,
   });
@@ -212,7 +212,7 @@ function portalShell(): ShellNav {
     }));
   extras.push({
     id: "security",
-    label: "Security",
+    label: "Password & email",
     href: "/account/security",
     icon: KeyRound,
   });

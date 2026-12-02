@@ -4,8 +4,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Calendar, CalendarDays, ClipboardList, Heart, House, Mail, MessageCircle, Settings, Sprout, Sunrise, UserCheck, Users, UsersRound, Wallet } from "lucide-react";
-import { canAccessMissio, canSeeMissioCare, isMissioPastor, missioSkinVars, orgHref, sortOrgs } from "./access";
+import { Calendar, CalendarDays, Heart, House, Mail, MessageCircle, Settings, Sprout, Sunrise, UserCheck, Users, UsersRound, Wallet } from "lucide-react";
+import { canAccessMissio, canAccessMissioSundays, canSeeMissioCare, isMissioPastor, missioSkinVars, orgHref, sortOrgs } from "./access";
 import { MissioViewerProvider } from "./viewer";
 import { MissioApiError, missioClient, type MissioClient } from "./api";
 import { loadFfsaRoleNames } from "./ffsa-roles";
@@ -62,7 +62,7 @@ export function MissioFrame({
         else setGate({ kind: "error" });
         return;
       }
-      if (!canAccessMissio(meOutcome.me)) {
+      if (!canAccessMissio(meOutcome.me) && !canAccessMissioSundays(meOutcome.me)) {
         setGate({ kind: "no-access", status: 403 });
         return;
       }
@@ -188,9 +188,10 @@ function MissioSidebar({
   const home = section === "home" && (pathname === "/missio" || pathname.endsWith("/missio"));
   const pastor = isMissioPastor(me);
   const showCare = canSeeMissioCare(me);
+  const sundaysOnly = canAccessMissioSundays(me) && !canAccessMissio(me);
 
-  // Board M11a menu: Home · People · House churches · Follow-up · Care · Sundays ·
-  // Volunteers, then the modules that aren't built yet under "Later".
+  // Board M11a menu: Home · People · House churches · Follow-up · Care · Sundays
+  // (Volunteers lives inside Sundays), then the modules that aren't built yet under "Later".
   // Next leaders has no other way in, so it stays beside House churches.
   const items: Array<{ key: string; href: string; label: string; on: boolean; icon: ReactNode; show: boolean }> = [
     { key: "home", href: "/missio", label: "Home", on: home, icon: <Sunrise />, show: true },
@@ -201,7 +202,7 @@ function MissioSidebar({
       label: housesNavLabel(me),
       on: section === "houses",
       icon: <House />,
-      show: true,
+      show: !sundaysOnly,
     },
     {
       key: "next-leaders",
@@ -209,11 +210,19 @@ function MissioSidebar({
       label: "Next leaders",
       on: pathname.startsWith("/missio/next-leaders"),
       icon: <Sprout />,
-      show: true,
+      show: !sundaysOnly,
     },
     { key: "follow-up", href: "/missio/follow-up", label: "Follow-up", on: section === "follow", icon: <UserCheck />, show: pastor },
     { key: "care", href: "/missio/care", label: "Care", on: pathname.startsWith("/missio/care"), icon: <Heart />, show: showCare },
-    { key: "sundays", href: "/missio/sundays", label: "Sundays", on: section === "sundays", icon: <Calendar />, show: true },
+    // Sundays is one module (This Sunday · Run sheet · Volunteers · Team feedback), lit on every tab.
+    {
+      key: "sundays",
+      href: "/missio/sundays",
+      label: "Sundays",
+      on: section === "sundays" || pathname.startsWith("/serve/missio/preview/pastor"),
+      icon: <Calendar />,
+      show: true,
+    },
     // Pastors only, and in the menu only: a sixth phone tab would crowd the M11a set.
     {
       key: "calendar",
@@ -223,29 +232,11 @@ function MissioSidebar({
       icon: <CalendarDays />,
       show: pastor,
     },
-    {
-      key: "volunteers",
-      href: "/missio/volunteers",
-      label: "Volunteers",
-      on: pathname.startsWith("/missio/volunteers") || pathname.startsWith("/serve/missio/preview/pastor"),
-      icon: <UsersRound />,
-      show: pastor,
-    },
     // Pastors only. Not a phone tab: the M11a bar keeps its five, so Finance
     // lives in this menu on phones.
     { key: "finance", href: "/missio/finance", label: "Finance", on: pathname.startsWith("/missio/finance"), icon: <Wallet />, show: pastor },
     // Pastors only, menu only (no sixth phone tab): messages from Missio's WhatsApp number.
     { key: "whatsapp", href: "/missio/whatsapp", label: "WhatsApp", on: pathname.startsWith("/missio/whatsapp"), icon: <MessageCircle />, show: pastor },
-    // Pastors only, menu only: the weekly feedback form's questions (the
-    // editor, not the Weekly feedback history under House churches).
-    {
-      key: "feedback-form",
-      href: "/missio/feedback/form",
-      label: "Feedback form",
-      on: pathname.startsWith("/missio/feedback/form"),
-      icon: <ClipboardList />,
-      show: pastor,
-    },
   ];
 
   return (
@@ -340,6 +331,7 @@ function MissioTabBar({ me }: { me: MissioMe }) {
   const pathname = usePathname();
   const section = missioSection(pathname);
   const pastor = isMissioPastor(me);
+  const sundaysOnly = canAccessMissioSundays(me) && !canAccessMissio(me);
   const homeTab = {
     key: "home",
     href: "/missio",
@@ -358,6 +350,8 @@ function MissioTabBar({ me }: { me: MissioMe }) {
       sundays,
       { key: "follow-up", href: "/missio/follow-up", label: "Follow-up", on: section === "follow", icon: <UserCheck /> }
     );
+  } else if (sundaysOnly) {
+    tabs.push(sundays);
   } else {
     tabs.push({
       key: "house-churches",

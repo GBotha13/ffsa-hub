@@ -1,20 +1,18 @@
-import type { Metadata } from "next";
+import { shareMetadata } from "@/lib/og/share-metadata";
 
 // The link preview says what this link IS. It deliberately names no
 // person: a preview card renders in whatever chat the link was pasted
 // into, so pulling the applicant's or recipient's name in here would
 // leak them to everyone in the room.
-export const metadata: Metadata = {
-  title: "Your application status",
-  description: "Check where your Fire & Fragrance South Africa application has got to.",
-  openGraph: {
-    title: "Your application status",
-    description: "Check where your Fire & Fragrance South Africa application has got to.",
-    type: "website",
+export const metadata = shareMetadata(
+  "Your application status",
+  "Check where your Fire & Fragrance South Africa application has got to.",
+  {
+    openGraph: { type: "website" },
+    // Personal link — never index it.
+    robots: { index: false, follow: false },
   },
-  // Personal link — never index it.
-  robots: { index: false, follow: false },
-};
+);
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notFound } from "next/navigation";
@@ -66,6 +64,8 @@ const STATUS_ORDER: Record<string, number> = {
   rejected: 3,
   waitlisted: 3,
   cancelled: 3,
+  changes_requested: 0,
+  resubmitted: 0,
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -79,6 +79,8 @@ function StatusBadge({ status }: { status: string }) {
     rejected: { bg: "hsl(0 50% 14%)", fg: "hsl(0 75% 70%)", border: "hsl(0 50% 30%)" },
     waitlisted: { bg: "hsl(28 60% 14%)", fg: "hsl(28 95% 70%)", border: "hsl(28 60% 30%)" },
     cancelled: { bg: "hsl(215 15% 16%)", fg: "hsl(215 15% 70%)", border: "hsl(215 15% 32%)" },
+    changes_requested: { bg: "hsl(42 80% 14%)", fg: "hsl(42 95% 65%)", border: "hsl(42 80% 30%)" },
+    resubmitted: { bg: "hsl(210 60% 14%)", fg: "hsl(210 80% 70%)", border: "hsl(210 60% 30%)" },
   };
   const p = palettes[status] ?? palettes.submitted;
   return (
@@ -223,6 +225,16 @@ export default async function ApplicationStatusPage({
       tone: "grey",
       title: "This application has been cancelled.",
       body: "If you believe this is a mistake, please contact us.",
+    },
+    changes_requested: {
+      tone: "orange",
+      title: "We've asked you to update some details.",
+      body: "Check your email for a link to make the changes. That link is just for this application and does not need a Hub account.",
+    },
+    resubmitted: {
+      tone: "green",
+      title: "We've received your updates.",
+      body: "The team is reviewing your application again and will be in touch.",
     },
   };
   const msg = statusMessages[response.status];
