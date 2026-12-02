@@ -4,10 +4,10 @@ import { MISSIO_SUNDAYS_ACCESS_ROLES } from "@/components/missio/access";
 import { MissioSundays, MissioSundaysForbidden } from "@/components/missio/sundays";
 import { loadSundaysBoard } from "@/components/missio/sundays-data";
 import { canOpenSundayRoster } from "@/components/missio/sundays-types";
-import { MISSIO_SLUG, requireOrgRole } from "@/lib/missio/access";
-import { canSeeSundayFeedbackDebrief } from "@/lib/missio/sunday-feedback/roles";
-import { missioSundayFeedbackEnabled } from "@/lib/missio/sunday-feedback/flags";
-import { loadLastSundayDebrief } from "@/lib/missio/sunday-feedback/load";
+import { MISSIO_PEOPLE_ROLES, MISSIO_SLUG, requireOrgRole } from "@/lib/missio/access";
+import { addDaysIso, civilDateInZone, formatServiceDate, lastSundayOnOrBefore } from "@/lib/missio/sunday-feedback/dates";
+import { sundayFeedbackSummaryActive } from "@/lib/missio/sunday-feedback/flags";
+import type { SundayDebriefView } from "@/lib/missio/sunday-feedback/types";
 
 export const dynamic = "force-dynamic";
 
@@ -23,11 +23,14 @@ export default async function MissioSundaysPage() {
   }
 
   const view = await loadSundaysBoard();
-  // loadLastSundayDebrief labels teams with debriefTeamLabel from invites.team_name.
-  // Keep the signed-in user client so 472 RLS stays the gate. Do not pass a service client.
-  const debrief =
-    missioSundayFeedbackEnabled() && canSeeSundayFeedbackDebrief(access.roles)
-      ? await loadLastSundayDebrief(access.orgId, { db: access.supabase })
+  // Team notes moved to Volunteers → Team feedback; Sundays keeps a link card.
+  // Shown only to people who can open that tab (the Volunteers pastor gate). No DB read here.
+  const canOpenTeamFeedback = access.roles.some((role) => (MISSIO_PEOPLE_ROLES as readonly string[]).includes(role));
+  // The Sunday this week's feedback is about: the most recent Sunday strictly before today (SAST), as the read route uses.
+  const serviceDate = lastSundayOnOrBefore(new Date(`${addDaysIso(civilDateInZone(), -1)}T12:00:00Z`));
+  const debrief: SundayDebriefView | null =
+    sundayFeedbackSummaryActive() && canOpenTeamFeedback
+      ? { serviceDate, serviceDateLabel: formatServiceDate(serviceDate), teams: [] }
       : null;
   if (!view.enabled) return <MissioSundays enabled={false} debrief={debrief} />;
   return (
