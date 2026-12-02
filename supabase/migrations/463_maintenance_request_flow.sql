@@ -30,9 +30,7 @@
 --
 -- ROLLBACK:
 --   DROP TABLE IF EXISTS public.ops_maintenance_people;
---   REVOKE ALL ON FUNCTION public.ops_settings_rules_changed() FROM PUBLIC, anon, authenticated;
-
-DROP TRIGGER IF EXISTS ops_settings_rules_changed ON public.ops_settings;
+--   DROP TRIGGER IF EXISTS ops_settings_rules_changed ON public.ops_settings;
 --   DROP FUNCTION IF EXISTS public.ops_settings_rules_changed();
 --   (re-run 442's ops_items_owner_guard, then)
 --   ALTER TABLE public.ops_items DROP COLUMN IF EXISTS requester_dm_channel,
@@ -76,6 +74,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.ops_settings_rules_changed() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS ops_settings_rules_changed ON public.ops_settings;
 CREATE TRIGGER ops_settings_rules_changed BEFORE UPDATE ON public.ops_settings
