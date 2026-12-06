@@ -43,7 +43,7 @@
             "h": "What the team sees"
           },
           {
-            "p": "Each request is posted in #maintenance-request-submissions: what's wrong first, then where and how urgent, then who asked and when, with buttons for the next status and Add a note. In its thread are the photos and the plain-text copy for the crew's WhatsApp group (the crew aren't on Slack), with a ✓ Sent to WhatsApp button under it."
+            "p": "Each request is posted in #maintenance-request-submissions: what's wrong first, then where and how urgent, then who asked and when, with buttons for the next status and Add a note. In its thread are the photos (up to 10 MB each; they're also kept on the request in the Hub) and the plain-text copy for the crew's WhatsApp group (the crew aren't on Slack), with a ✓ Sent to WhatsApp button under it."
           },
           {
             "h": "Four statuses"
